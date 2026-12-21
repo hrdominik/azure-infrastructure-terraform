@@ -1,0 +1,17 @@
+# Copy to terraform.tfvars (ignored by git) and fill in your values.
+
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "germanywestcentral"
+environment     = "Personal"
+owner           = "dominik.hoehr"
+
+resource_group_name  = "VSEDHRRGTFS001"
+storage_account_name = "vsedhrstatfs001" # Globally unique, 3-24 lowercase alphanumeric chars
+
+# Add one container name per Terraform project in this repository
+project_containers = [
+  "vsedhrcntbasicvm001",
+  "vsedhrcntghrunner001",
+  "vsedhrcntn8n001",
+]
+basic_vm_container_name = "vsedhrcntbasicvm001"

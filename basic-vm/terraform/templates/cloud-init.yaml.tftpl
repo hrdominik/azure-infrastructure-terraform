@@ -1,0 +1,176 @@
+#cloud-config
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - jq
+  - ufw
+
+write_files:
+%{ if enable_acr ~}
+  - path: /usr/local/bin/acr-login.sh
+    permissions: "0755"
+    owner: root:root
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+
+      ACR_LOGIN_SERVER="${acr_login_server}"
+
+      TOKEN_JSON=$(curl -sS -H "Metadata:true" \
+        "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https://management.azure.com/")
+
+      ACCESS_TOKEN=$(printf '%s' "$TOKEN_JSON" | jq -r '.access_token')
+      if [ -z "$ACCESS_TOKEN" ] || [ "$ACCESS_TOKEN" = "null" ]; then
+        echo "ERROR: Failed to obtain Managed Identity access token from Azure IMDS." >&2
+        exit 1
+      fi
+
+      JWT_PAYLOAD=$(printf '%s' "$ACCESS_TOKEN" | cut -d'.' -f2 | tr '_-' '/+')
+      MOD=$(( $${#JWT_PAYLOAD} % 4 ))
+      if [ "$MOD" -eq 2 ]; then JWT_PAYLOAD="$${JWT_PAYLOAD}=="; fi
+      if [ "$MOD" -eq 3 ]; then JWT_PAYLOAD="$${JWT_PAYLOAD}="; fi
+      TENANT_ID=$(printf '%s' "$JWT_PAYLOAD" | base64 -d | jq -r '.tid')
+
+      REFRESH_TOKEN=$(curl -sS -X POST "https://$${ACR_LOGIN_SERVER}/oauth2/exchange" \
+        -H "Content-Type: application/x-www-form-urlencoded" \
+        --data-urlencode "grant_type=access_token" \
+        --data-urlencode "service=$${ACR_LOGIN_SERVER}" \
+        --data-urlencode "tenant=$${TENANT_ID}" \
+        --data-urlencode "access_token=$${ACCESS_TOKEN}" | jq -r '.refresh_token')
+
+      if [ -z "$REFRESH_TOKEN" ] || [ "$REFRESH_TOKEN" = "null" ]; then
+        echo "ERROR: Failed to exchange IMDS token for ACR refresh token. Check AcrPull role assignment." >&2
+        exit 1
+      fi
+
+      printf '%s' "$REFRESH_TOKEN" | docker login "$ACR_LOGIN_SERVER" \
+        -u 00000000-0000-0000-0000-000000000000 --password-stdin
+%{ endif ~}
+
+  - path: ${app_directory}/Caddyfile
+    permissions: "0644"
+    owner: ${admin_username}:${admin_username}
+    content: |
+      ${caddy_site_address} {
+          encode zstd gzip
+          reverse_proxy api:${app_port}
+      }
+
+  - path: ${app_directory}/.env
+    permissions: "0600"
+    owner: ${admin_username}:${admin_username}
+    content: |
+      POSTGRES_DB=${postgres_db}
+      POSTGRES_USER=${postgres_user}
+      POSTGRES_PASSWORD=${postgres_password}
+      DATABASE_URL=postgresql+asyncpg://${postgres_user}:${postgres_password}@db:5432/${postgres_db}
+      SECRET_KEY=${app_secret_key}
+      ADMIN_USERNAME=${app_admin_username}
+      ADMIN_PASSWORD_HASH=${app_admin_password_hash}
+      COOKIE_SECURE=${app_cookie_secure}
+      RATE_LIMIT_MAX_ATTEMPTS=${app_rate_limit_max_attempts}
+      RATE_LIMIT_WINDOW_SECONDS=${app_rate_limit_window_seconds}
+      STATIC_DIR=/app/static
+
+  - path: ${app_directory}/docker-compose.yml
+    permissions: "0644"
+    owner: ${admin_username}:${admin_username}
+    content: |
+      services:
+        db:
+          image: ${postgres_image}
+          restart: unless-stopped
+          env_file:
+            - .env
+          volumes:
+            - pgdata:/var/lib/postgresql/data
+          healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U ${postgres_user} -d ${postgres_db}"]
+            interval: 5s
+            timeout: 5s
+            retries: 10
+
+        api:
+          image: ${app_image_full}
+          restart: unless-stopped
+          depends_on:
+            db:
+              condition: service_healthy
+          env_file:
+            - .env
+          expose:
+            - "${app_port}"
+          healthcheck:
+            test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:${app_port}/api/v1/health')\""]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+        caddy:
+          image: ${caddy_image}
+          restart: unless-stopped
+          depends_on:
+            - api
+          ports:
+            - "80:80"
+            - "443:443"
+          volumes:
+            - ./Caddyfile:/etc/caddy/Caddyfile:ro
+            - caddy_data:/data
+            - caddy_config:/config
+
+      volumes:
+        pgdata:
+        caddy_data:
+        caddy_config:
+
+  - path: ${app_directory}/deploy.sh
+    permissions: "0755"
+    owner: ${admin_username}:${admin_username}
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+
+      cd "${app_directory}"
+
+%{ if enable_acr ~}
+      /usr/local/bin/acr-login.sh
+%{ endif ~}
+
+      docker compose pull
+      docker compose up -d --remove-orphans
+      docker compose ps
+
+runcmd:
+%{ if enable_swap ~}
+  # Configure swapfile to protect 2 GB RAM VM against OOM kills
+  - |
+    if [ ! -f /swapfile ]; then
+      fallocate -l ${swap_size_mb}M /swapfile
+      chmod 600 /swapfile
+      mkswap /swapfile
+      swapon /swapfile
+      echo '/swapfile none swap sw 0 0' >> /etc/fstab
+    fi
+%{ endif ~}
+
+  # Install Docker Engine & Docker Compose plugin from official Docker repository
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - |
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+      > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+  - usermod -aG docker ${admin_username}
+
+  # Ensure app directory ownership
+  - chown -R ${admin_username}:${admin_username} ${app_directory}
+
+final_message: "basic-vm cloud-init completed after $UPTIME seconds."
