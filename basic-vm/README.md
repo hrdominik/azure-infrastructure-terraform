@@ -6,7 +6,7 @@
 
 This stack provisions a lean Azure foundation to host 1–2 lightweight Dockerized web applications on a single 2 GB RAM Linux VM (`Standard_B1ms`).
 
-The first configured workload is the **Consulting Time Tracker Collaboration** backend (FastAPI + React SPA + PostgreSQL 17), fronted by Caddy as a reverse proxy with automatic HTTPS. Cloud-init prepares Docker, Compose, swap, and the application configuration; containers start only when you explicitly deploy.
+The included application profile is the **Consulting Time Tracker Collaboration** backend (FastAPI + React SPA + PostgreSQL 17), fronted by Caddy. Cloud-init prepares the VM and Docker; `make deploy` separately transfers the application profile and starts the containers.
 
 Resources follow the [repository naming convention](../README.md#resource-naming). With the default `project_name = "basic-vm"`, the Resource Group is `VSEDHRRGBASICVM001` and the subnet is `VSEDHRSNETBASICVM001`. The example ACR name is `vsedhracrbasicvm001`; check global availability before use.
 
@@ -22,7 +22,7 @@ Resources follow the [repository naming convention](../README.md#resource-naming
                                     │                  │
                                     ▼                  ▼
                 ┌──────────────────────────────────────────────────────────┐
-                │            Resource Group: VSEDHRRGBASICVM001            │
+                │            Resource Group: VSEDHRRGPBASICVM001           │
                 │            Monthly Budget: €45 (Actual + Forecast)       │
                 │                                                          │
                 │  ┌───────────────────────┐   AcrPull (Managed Identity)  │
@@ -68,17 +68,23 @@ Resources follow the [repository naming convention](../README.md#resource-naming
 basic-vm/
 ├── README.md
 ├── Makefile                           # Wrapper for Azure login, Terraform & VM deploy steps
+├── app/
+│   ├── config.mk                      # Local profile and remote directory
+│   ├── compose.yaml                   # Application services and restart policies
+│   ├── Caddyfile                      # Application reverse proxy
+│   ├── .env.example                   # Copy to .env and configure locally
+│   └── deploy.sh                      # Profile-specific deployment
 └── terraform/
     ├── versions.tf                    # Terraform & azurerm (~> 4.0) provider config
     ├── variables.tf                   # Fully variabilized inputs with validations
-    ├── locals.tf                      # Naming, tagging, Caddy/HTTPS & image resolution
+    ├── locals.tf                      # Naming, tagging and ACR endpoint
     ├── main.tf                        # RG, VNet, Subnet, NSG, Public IP, NIC, Linux VM, optional auto-shutdown
     ├── acr.tf                         # Optional ACR (Basic) + AcrPull role assignment
     ├── budget.tf                      # Monthly Consumption Budget (€45 default)
-    ├── outputs.tf                     # Public IP, SSH command, ACR, App URL, deploy command
+    ├── outputs.tf                     # Public IP, SSH and ACR details
     ├── terraform.tfvars.example       # Template for local configuration
     └── templates/
-        └── cloud-init.yaml.tftpl      # Swap, Docker, ACR IMDS login, Caddyfile, Compose stack, deploy.sh
+        └── cloud-init.yaml.tftpl      # Swap, Docker and ACR IMDS login
 ```
 
 ## Prerequisites
@@ -88,13 +94,6 @@ basic-vm/
 - GNU `make`
 - SSH key pair (e.g. `~/.ssh/id_ed25519.pub`)
 - Docker CLI and daemon for pushing the application image after the ACR is provisioned
-
-The backend-free naming regression test uses a mock provider and requires Terraform `>= 1.7`:
-
-```bash
-terraform -chdir=terraform init -backend=false
-terraform -chdir=terraform test
-```
 
 ## Quick Start (via Make)
 
@@ -119,13 +118,8 @@ Edit `terraform/terraform.tfvars` (excluded from Git via `.gitignore`):
 - `ssh_public_key`: contents of your `~/.ssh/id_ed25519.pub`
 - `acr_name`: globally unique lowercase alphanumeric name (5–50 chars)
 - `budget_notification_emails`: your email address for €45 budget alerts
-- `postgres_password`, `app_secret_key`, `app_admin_password_hash`: production secrets for the Consulting Time Tracker backend
 
-> **Tip (Argon2id hash):** Generate a fresh admin password hash locally:
-> ```bash
-> python3 -c "from argon2 import PasswordHasher; print(PasswordHasher().hash('YOUR_PASSWORD'))"
-> ```
-> Paste the raw `$argon2id$...` string directly into `terraform/terraform.tfvars` (no `$$` escaping needed).
+If migrating from the previous configuration, remove the old application fields from `terraform/terraform.tfvars` after transferring their values to `app/.env`. They are no longer Terraform inputs. Keep infrastructure inputs such as `app_port` when using the optional direct NSG rule. Do not copy secrets into Git or share them in logs.
 
 ### 2. Login & Provision Azure Infrastructure
 
@@ -141,57 +135,62 @@ The VM is accessible over SSH using the configured key from an allowed source IP
 
 ### 3. Push the Application Image
 
-Build the image in the application repository, then authenticate and push it using the configured image reference:
+Build the image in the application repository, then authenticate and push it using the registry's login server:
 
 ```bash
 az acr login --name "$(terraform -chdir=terraform output -raw acr_name)"
-terraform -chdir=terraform output -raw app_image_full
-docker tag LOCAL_IMAGE:TAG "$(terraform -chdir=terraform output -raw app_image_full)"
-docker push "$(terraform -chdir=terraform output -raw app_image_full)"
+terraform -chdir=terraform output -raw acr_login_server
+docker tag LOCAL_IMAGE:TAG REGISTRY.azurecr.io/ctt-collaboration:latest
+docker push REGISTRY.azurecr.io/ctt-collaboration:latest
 ```
 
-Replace `LOCAL_IMAGE:TAG` with the locally built image. For a registry in **RBAC Registry Permissions** mode, an inherited subscription `Owner` role permits push. With **RBAC Registry + ABAC Repository Permissions**, `Owner` does not grant image access; assign `Container Registry Repository Writer` separately. The VM's `AcrPull` assignment is for RBAC-only mode; ABAC-enabled registries require `Container Registry Repository Reader` instead. See [ACR roles](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-directory-reference).
+Replace `LOCAL_IMAGE:TAG` and `REGISTRY.azurecr.io` with your image and login server. For a registry in **RBAC Registry Permissions** mode, an inherited subscription `Owner` role permits push. With **RBAC Registry + ABAC Repository Permissions**, `Owner` does not grant image access; assign `Container Registry Repository Writer` separately. The VM's `AcrPull` assignment is for RBAC-only mode; ABAC-enabled registries require `Container Registry Repository Reader` instead. See [ACR roles](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-directory-reference).
 
 ### 4. Deploy the Application
 
-Once the container image has been pushed:
+Before the first deployment, create the ignored configuration and fill in the image, domain, and secrets:
 
 ```bash
-make deploy           # logs into ACR via Managed Identity, pulls image & starts Compose stack
+cp app/.env.example app/.env
+chmod 600 app/.env
+```
+
+Set `APP_IMAGE` to the pushed image, `SITE_ADDRESS` to the full domain, and replace every `CHANGE_ME` value and the admin password hash. Use a URL-safe `POSTGRES_PASSWORD` containing only letters, digits, `_`, or `-`; Compose uses it to construct `DATABASE_URL`. Set a random `SECRET_KEY` of at least 32 characters. Keep the Argon2 hash in single quotes so Compose preserves its `$` characters. Set `COOKIE_SECURE=false` only when intentionally using HTTP (`SITE_ADDRESS=:80`).
+
+Once the container image has been pushed and `app/.env` is configured:
+
+```bash
+make deploy           # uploads the profile, logs into ACR, pulls and starts Compose
 make logs             # optional: tail container logs
 ```
 
 ### Custom Domain & HTTPS
 
-1. Set `app_domain = "app.example.com"` in `terraform/terraform.tfvars` before provisioning. This takes precedence over the optional Azure FQDN.
+1. Set `SITE_ADDRESS=app.example.com` in `app/.env`. To use the optional Azure FQDN instead, set `SITE_ADDRESS` to the `vm_fqdn` output.
 2. After provisioning, get the VM's public IPv4 address with `terraform -chdir=terraform output -raw vm_public_ip`. At your DNS provider, create an **A record**: host `app` (for `app.example.com`), value `<VM public IP>`. Allow time for DNS propagation.
 3. Ensure TCP ports **80 and 443** are reachable from the internet. Caddy automatically obtains and renews a public TLS certificate via ACME, redirects HTTP to HTTPS, and forwards requests for `app.example.com` to the application. No manual certificate installation is needed.
 
-For an existing VM, review `make prepare` carefully before applying: changing `app_domain` changes cloud-init and may replace the VM.
+Apply changes to `app/.env`, `compose.yaml`, or `Caddyfile` with `make deploy`; they do not change VM custom data or require a Terraform apply.
 
 ### Updating the Application Later
 
-After pushing a new image tag to ACR from the application repository, run `make deploy` to pull and restart the `api` container (Alembic migrations run automatically on container startup).
+After changing the profile or pushing a new image, run `make deploy`. It transfers the entire `app/` directory to the directory configured in `app/config.mk` and executes its `deploy.sh`. Replace those profile files for a different application; do not keep unrelated secrets in that directory. The CTT profile runs Alembic migrations on container startup.
 
 ### Stop and Start the VM
 
 Run from `basic-vm/`. Deallocate the VM to stop compute charges without deleting the Resource Group or ACR:
 
 ```bash
-az vm deallocate \
-    --resource-group "$(terraform -chdir=terraform output -raw resource_group_name)" \
-    --name "$(terraform -chdir=terraform output -raw vm_name)"
+make stop-vm
 ```
 
 Start the VM again:
 
 ```bash
-az vm start \
-    --resource-group "$(terraform -chdir=terraform output -raw resource_group_name)" \
-    --name "$(terraform -chdir=terraform output -raw vm_name)"
+make start-vm
 ```
 
-The static Public IP remains assigned while the Public IP resource exists. Disk, Public IP, and ACR charges continue while the VM is deallocated.
+The static Public IP remains assigned while the Public IP resource exists. Disk, Public IP, and ACR charges continue while the VM is deallocated. After the first successful deployment, Docker restarts previously running containers on VM startup using `restart: unless-stopped`; manually stopped containers remain stopped.
 
 ## Key Variables
 
@@ -202,7 +201,7 @@ The static Public IP remains assigned while the Public IP resource exists. Disk,
 | `os_disk_storage_account_type` | `Standard_LRS` | Cheapest managed disk (`StandardSSD_LRS` optional) |
 | `ssh_public_key` | *(required)* | OpenSSH public key injected into VM |
 | `ssh_allowed_source_prefixes` | *(required)* | Allowed CIDRs for SSH (port 22) |
-| `public_ip_domain_name_label` | `null` | Optional Azure FQDN for free HTTPS via Caddy |
+| `public_ip_domain_name_label` | `null` | Optional Azure FQDN, selectable as `SITE_ADDRESS` in `app/.env` |
 | `enable_acr` | `true` | Provision ACR Basic + `AcrPull` Managed Identity |
 | `enable_budget` | `true` | Provision monthly Consumption Budget |
 | `budget_amount` | `45` | Monthly budget limit (€45 on EUR subscriptions) |
@@ -221,10 +220,10 @@ The static Public IP remains assigned while the Public IP resource exists. Disk,
 
 ## Security Notes
 
-- **Never commit `terraform.tfvars` or `terraform.tfstate`:** They contain `postgres_password`, `app_secret_key`, and `app_admin_password_hash`. Both are excluded in `.gitignore`.
+- **Never commit local `.env`, `terraform.tfvars`, state, or plan files:** The application `.env` contains secrets. Old Terraform files and historical state or plans may still contain previously supplied secrets.
 - **Remote State:** Terraform state is stored in the `vsedhrcntbasicvm001` container by default, in the Azure Storage Account provisioned by [`bootstrap/`](../bootstrap/README.md), using Entra ID RBAC (`use_azuread_auth = true`, no static storage keys). For long-term production use, consider moving app secrets into Azure Key Vault.
 - **SSH access:** Password authentication is disabled; keep `ssh_allowed_source_prefixes` restricted to your own IP (`/32`).
-- **HTTPS & `COOKIE_SECURE`:** When `app_domain` or `public_ip_domain_name_label` is set, Caddy automatically provisions Let's Encrypt TLS and Terraform sets `COOKIE_SECURE=true`.
+- **HTTPS & `COOKIE_SECURE`:** Set `SITE_ADDRESS` and `COOKIE_SECURE` consistently in `app/.env`. Caddy obtains certificates when the hostname resolves and ports 80/443 are reachable.
 
 ---
 

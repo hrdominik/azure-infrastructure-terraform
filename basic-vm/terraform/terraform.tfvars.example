@@ -15,7 +15,7 @@ owner           = "dominik.hoehr"
 # Restrict SSH (port 22) to your current public IP! Find yours via: curl -s ifconfig.me
 ssh_allowed_source_prefixes = ["203.0.113.10/32"]
 
-# Optional: gives <label>.<location>.cloudapp.azure.com for free HTTPS via Caddy
+# Optional Azure DNS name: <label>.<location>.cloudapp.azure.com
 public_ip_domain_name_label = "vsedhrdnsbasicvm001"
 
 # ------------------------------------------------------------------------------
@@ -46,25 +46,3 @@ budget_start_date          = "2026-12-01T00:00:00Z"
 budget_notification_emails = ["you@example.com"]
 budget_actual_thresholds   = [50, 80, 100]
 budget_forecast_threshold  = 100
-
-# ------------------------------------------------------------------------------
-# Consulting Time Tracker Collaboration App
-# ------------------------------------------------------------------------------
-app_image_repository = "ctt-collaboration"
-app_image_tag        = "latest"
-
-# Optional custom domain (if empty and public_ip_domain_name_label is set, Azure FQDN is used for HTTPS)
-app_domain = ""
-
-# Use URL-safe characters for postgres_password (avoid @, :, /, #, ?)
-postgres_db       = "ctt_collab"
-postgres_user     = "ctt"
-postgres_password = "CHANGE_ME_STRONG_URL_SAFE_DB_PASSWORD"
-
-# Generate via: python3 -c "import secrets; print(secrets.token_urlsafe(48))"
-app_secret_key = "CHANGE_ME_AT_LEAST_32_RANDOM_CHARACTERS_LONG"
-
-app_admin_username = "admin"
-# Generate Argon2id hash (raw $argon2id$... string, no $$ escaping needed):
-# python3 -c "from argon2 import PasswordHasher; print(PasswordHasher().hash('YOUR_ADMIN_PASSWORD'))"
-app_admin_password_hash = "$argon2id$v=19$m=65536,t=3,p=4$REPLACE_WITH_REAL_ARGON2ID_HASH"

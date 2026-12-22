@@ -110,7 +110,7 @@ variable "public_ip_allocation_method" {
 }
 
 variable "public_ip_domain_name_label" {
-  description = "Optional DNS label for the Public IP (<label>.<location>.cloudapp.azure.com). Useful for free HTTPS via Caddy without a custom domain."
+  description = "Optional DNS label for the Public IP (<label>.<location>.cloudapp.azure.com)."
   type        = string
   default     = null
 }
@@ -347,114 +347,4 @@ variable "budget_forecast_threshold" {
   description = "Percentage threshold for forecasted spend alert."
   type        = number
   default     = 100
-}
-
-# ------------------------------------------------------------------------------
-# Application / Cloud-Init (Consulting Time Tracker Collaboration)
-# ------------------------------------------------------------------------------
-
-variable "app_directory" {
-  description = "Target directory on the VM for Docker Compose and Caddy configuration."
-  type        = string
-  default     = "/opt/apps/ctt-collaboration"
-}
-
-variable "app_image_repository" {
-  description = "Container image repository name (without registry prefix when enable_acr = true, or full image path when enable_acr = false)."
-  type        = string
-  default     = "ctt-collaboration"
-}
-
-variable "app_image_tag" {
-  description = "Container image tag to deploy."
-  type        = string
-  default     = "latest"
-}
-
-variable "postgres_image" {
-  description = "PostgreSQL container image."
-  type        = string
-  default     = "postgres:17-alpine"
-}
-
-variable "caddy_image" {
-  description = "Caddy reverse proxy container image."
-  type        = string
-  default     = "caddy:2-alpine"
-}
-
-variable "app_domain" {
-  description = "Custom domain for automatic Let's Encrypt HTTPS via Caddy (e.g. ctt.example.com). Leave empty to use HTTP (:80) or the Azure Public IP FQDN if configured."
-  type        = string
-  default     = ""
-}
-
-variable "use_azure_fqdn_for_https" {
-  description = "If true and app_domain is empty while public_ip_domain_name_label is set, Caddy will use <label>.<location>.cloudapp.azure.com for automatic HTTPS."
-  type        = bool
-  default     = true
-}
-
-variable "postgres_db" {
-  description = "PostgreSQL database name."
-  type        = string
-  default     = "ctt_collab"
-}
-
-variable "postgres_user" {
-  description = "PostgreSQL username."
-  type        = string
-  default     = "ctt"
-}
-
-variable "postgres_password" {
-  description = "PostgreSQL password."
-  type        = string
-  sensitive   = true
-}
-
-variable "app_secret_key" {
-  description = "Application SECRET_KEY (at least 32 random characters)."
-  type        = string
-  sensitive   = true
-
-  validation {
-    condition     = length(var.app_secret_key) >= 32
-    error_message = "app_secret_key must be at least 32 characters long."
-  }
-}
-
-variable "app_admin_username" {
-  description = "Admin username for /admin login."
-  type        = string
-  default     = "admin"
-}
-
-variable "app_admin_password_hash" {
-  description = "Argon2id password hash for the admin user (raw $argon2id$... string, no $$ escaping needed)."
-  type        = string
-  sensitive   = true
-
-  validation {
-    condition     = startswith(var.app_admin_password_hash, "$argon2")
-    error_message = "app_admin_password_hash must be a valid Argon2 hash starting with $argon2."
-  }
-}
-
-variable "app_cookie_secure" {
-  description = "Set COOKIE_SECURE on the backend. Should be true whenever HTTPS is enabled."
-  type        = bool
-  default     = null
-}
-
-variable "app_rate_limit_max_attempts" {
-  description = "Max auth attempts per rate-limit window."
-  type        = number
-  default     = 10
-}
-
-variable "app_rate_limit_window_seconds" {
-  description = "Rate-limit window duration in seconds."
-  type        = number
-  default     = 60
 }

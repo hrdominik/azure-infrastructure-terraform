@@ -159,26 +159,11 @@ resource "azurerm_linux_virtual_machine" "this" {
   }
 
   custom_data = base64encode(templatefile("${path.module}/templates/cloud-init.yaml.tftpl", {
-    admin_username                = var.admin_username
-    enable_swap                   = var.enable_swap
-    swap_size_mb                  = var.swap_size_mb
-    enable_acr                    = var.enable_acr
-    acr_login_server              = local.acr_login_server
-    app_directory                 = var.app_directory
-    app_image_full                = local.app_image_full
-    app_port                      = var.app_port
-    postgres_image                = var.postgres_image
-    caddy_image                   = var.caddy_image
-    caddy_site_address            = local.caddy_site_address
-    postgres_db                   = var.postgres_db
-    postgres_user                 = var.postgres_user
-    postgres_password             = var.postgres_password
-    app_secret_key                = var.app_secret_key
-    app_admin_username            = var.app_admin_username
-    app_admin_password_hash       = var.app_admin_password_hash
-    app_cookie_secure             = local.effective_cookie_secure
-    app_rate_limit_max_attempts   = var.app_rate_limit_max_attempts
-    app_rate_limit_window_seconds = var.app_rate_limit_window_seconds
+    admin_username   = var.admin_username
+    enable_swap      = var.enable_swap
+    swap_size_mb     = var.swap_size_mb
+    enable_acr       = var.enable_acr
+    acr_login_server = local.acr_login_server
   }))
 }
 

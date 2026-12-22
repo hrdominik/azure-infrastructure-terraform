@@ -4,11 +4,13 @@
 ### Konfiguration ###
 # Optional: lokale Backend-Variablen laden (z. B. aus bootstrap output)
 -include .env.backend
+-include app/config.mk
 
 WORKSPACE_NAME ?= basic-vm
 WORKING_DIR    ?= terraform
 TFVARS_FILE    ?= terraform.tfvars
 PLAN_FILE      ?= $(WORKSPACE_NAME).tfplan
+APP_SOURCE_DIR ?= app
 APP_DIR        ?= /opt/apps/ctt-collaboration
 
 # Azure Remote State (erstellt über ../bootstrap)
@@ -26,7 +28,7 @@ BACKEND_CONFIG := -backend-config="resource_group_name=$(STATE_RG_NAME)" \
 
 TF := terraform -chdir=$(WORKING_DIR)
 
-.PHONY: help check-login check-tfvars check-backend azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean ssh cloud-init-wait deploy logs
+.PHONY: help check-login check-tfvars check-backend azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean ssh cloud-init-wait deploy logs stop-vm start-vm
 
 # Standard-Target
 help:
@@ -54,6 +56,8 @@ help:
 	@echo "VM & App Deployment (Image wird extern in ACR gepusht):"
 	@echo "  make cloud-init-wait  - Warten bis cloud-init auf der VM abgeschlossen ist"
 	@echo "  make deploy           - ACR-Login, docker compose pull & up -d auf der VM ausführen"
+	@echo "  make stop-vm          - VM deallokieren und Compute-Kosten stoppen"
+	@echo "  make start-vm         - VM wieder starten"
 	@echo "  make ssh              - SSH-Session zur VM öffnen"
 	@echo "  make logs             - Container-Logs (docker compose logs) auf der VM anzeigen"
 	@echo ""
@@ -67,6 +71,7 @@ help:
 	@echo "  STATE_KEY             = $(STATE_KEY)"
 	@echo "  USE_AZUREAD_AUTH      = $(USE_AZUREAD_AUTH)"
 	@echo "  APP_DIR               = $(APP_DIR)"
+	@echo "  APP_SOURCE_DIR        = $(APP_SOURCE_DIR)"
 	@echo ""
 	@echo "Versionen:"
 	@echo "  Terraform: $$(terraform version 2>/dev/null | head -n 1 || echo 'nicht installiert')"
@@ -194,12 +199,19 @@ cloud-init-wait:
 
 # Container-Image aus ACR pullen und Compose-Stack starten/aktualisieren
 deploy:
-	@SSH_CMD="$$($(TF) output -raw ssh_command)"; \
-	APP_URL="$$($(TF) output -raw app_url)"; \
-	echo "Starte Remote-Deployment über $$SSH_CMD..."; \
-	$$SSH_CMD '$(APP_DIR)/deploy.sh'; \
-	echo ""; \
-	echo "Deployment abgeschlossen. App-URL: $$APP_URL"
+	@set -eu; \
+	APP_DIR='$(APP_DIR)'; \
+	case "$$APP_DIR" in /opt/apps/*) ;; *) echo "APP_DIR muss unter /opt/apps liegen."; exit 1;; esac; \
+	case "$$APP_DIR" in *[!a-zA-Z0-9_./-]*|*..*) echo "APP_DIR enthält unzulässige Zeichen."; exit 1;; esac; \
+	if [ ! -f "$(APP_SOURCE_DIR)/.env" ] || [ ! -f "$(APP_SOURCE_DIR)/compose.yaml" ] || [ ! -f "$(APP_SOURCE_DIR)/deploy.sh" ]; then \
+		echo "App-Profil benötigt .env, compose.yaml und deploy.sh in $(APP_SOURCE_DIR)."; exit 1; \
+	fi; \
+	SSH_TARGET="$$($(TF) output -raw vm_admin_username)@$$($(TF) output -raw vm_public_ip)"; \
+	ssh "$$SSH_TARGET" 'cloud-init status --wait'; \
+	ssh "$$SSH_TARGET" "umask 077; install -d -m 700 '$$APP_DIR'"; \
+	scp -q -r "$(APP_SOURCE_DIR)/." "$$SSH_TARGET:$$APP_DIR/"; \
+	ssh "$$SSH_TARGET" "chmod 600 '$$APP_DIR/.env' && cd '$$APP_DIR' && sh ./deploy.sh"; \
+	echo "Deployment abgeschlossen."
 
 # SSH-Session zur VM öffnen
 ssh:
@@ -210,3 +222,9 @@ ssh:
 logs:
 	@SSH_CMD="$$($(TF) output -raw ssh_command)"; \
 	$$SSH_CMD 'cd $(APP_DIR) && docker compose logs -f --tail=100'
+
+stop-vm: check-login
+	@az vm deallocate --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw vm_name)"
+
+start-vm: check-login
+	@az vm start --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw vm_name)"

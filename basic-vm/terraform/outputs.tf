@@ -33,17 +33,7 @@ output "acr_login_server" {
   value       = var.enable_acr ? azurerm_container_registry.this[0].login_server : null
 }
 
-output "app_image_full" {
-  description = "Full container image reference configured in docker-compose.yml."
-  value       = local.app_image_full
-}
-
-output "app_url" {
-  description = "URL where the application will be reachable once deployed."
-  value       = local.https_enabled ? "https://${local.caddy_site_address}" : "http://${azurerm_public_ip.this.ip_address}"
-}
-
-output "remote_deploy_command" {
-  description = "Command to pull and start/update the Docker Compose stack on the VM."
-  value       = "ssh ${var.admin_username}@${azurerm_public_ip.this.ip_address} '${var.app_directory}/deploy.sh'"
+output "vm_admin_username" {
+  description = "SSH username configured on the VM."
+  value       = var.admin_username
 }
