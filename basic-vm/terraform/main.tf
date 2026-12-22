@@ -56,7 +56,8 @@ resource "azurerm_network_security_rule" "http" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "80"
-  source_address_prefixes     = var.http_allowed_source_prefixes
+  source_address_prefix       = length(var.http_allowed_source_prefixes) == 1 ? var.http_allowed_source_prefixes[0] : null
+  source_address_prefixes     = length(var.http_allowed_source_prefixes) == 1 ? null : var.http_allowed_source_prefixes
   destination_address_prefix  = "*"
   resource_group_name         = azurerm_resource_group.this.name
   network_security_group_name = azurerm_network_security_group.this.name
@@ -70,7 +71,8 @@ resource "azurerm_network_security_rule" "https" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = "443"
-  source_address_prefixes     = var.https_allowed_source_prefixes
+  source_address_prefix       = length(var.https_allowed_source_prefixes) == 1 ? var.https_allowed_source_prefixes[0] : null
+  source_address_prefixes     = length(var.https_allowed_source_prefixes) == 1 ? null : var.https_allowed_source_prefixes
   destination_address_prefix  = "*"
   resource_group_name         = azurerm_resource_group.this.name
   network_security_group_name = azurerm_network_security_group.this.name
@@ -86,7 +88,8 @@ resource "azurerm_network_security_rule" "app_direct" {
   protocol                    = "Tcp"
   source_port_range           = "*"
   destination_port_range      = tostring(var.app_port)
-  source_address_prefixes     = var.app_direct_allowed_source_prefixes
+  source_address_prefix       = length(var.app_direct_allowed_source_prefixes) == 1 ? var.app_direct_allowed_source_prefixes[0] : null
+  source_address_prefixes     = length(var.app_direct_allowed_source_prefixes) == 1 ? null : var.app_direct_allowed_source_prefixes
   destination_address_prefix  = "*"
   resource_group_name         = azurerm_resource_group.this.name
   network_security_group_name = azurerm_network_security_group.this.name
