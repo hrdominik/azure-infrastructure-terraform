@@ -41,7 +41,7 @@ STATE_ARGS := -var="state_storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
               -var="foundation_state_container_name=$(FOUNDATION_STATE_CONTAINER_NAME)" \
               -var="foundation_state_key=$(FOUNDATION_STATE_KEY)"
 
-.PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs
+.PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs scale-one scale-zero set-custom-url register-hostname renew-certificate bind-managed-certificate
 
 help:
 	@echo "=================================================="
@@ -70,6 +70,11 @@ help:
 	@echo "  make deploy           - Image aktualisieren und HTTPS-Ingress aktivieren"
 	@echo "  make url              - App-URL anzeigen"
 	@echo "  make logs             - Container-App-Logs streamen"
+	@echo "  make scale-one        - Mindestens eine Replica starten (Zertifikat/DNS)"
+	@echo "  make scale-zero       - Scale-to-zero aktivieren"
+	@echo "  make set-custom-url   - DNS pruefen, Hostname + Managed Certificate binden"
+	@echo "  make register-hostname - Alias fuer set-custom-url"
+	@echo "  make renew-certificate - Managed-Certificate-Bindung erneut einreichen"
 	@echo ""
 	@echo "Konfiguration:"
 	@echo "  WORKSPACE_NAME                 = $(WORKSPACE_NAME)"
@@ -233,3 +238,47 @@ deploy: check-login check-backend check-image-tag init
 
 logs: check-login check-backend init
 	az containerapp logs show --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --follow
+
+scale-one: check-login check-backend init
+	az containerapp update --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --min-replicas 1
+
+scale-zero: check-login check-backend init
+	az containerapp update --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --min-replicas 0
+
+set-custom-url register-hostname renew-certificate: bind-managed-certificate
+
+bind-managed-certificate: check-login check-backend init
+	@set -eu; \
+	printf "Custom hostname (for example app.example.com): "; \
+	IFS= read -r DOMAIN; \
+	case "$$DOMAIN" in *.*) ;; *) echo "Enter a fully qualified subdomain."; exit 1;; esac; \
+	case "$$DOMAIN" in *[!a-z0-9.-]*) echo "Use lowercase DNS characters only."; exit 1;; esac; \
+	APP_URL="$$($(TF) output -raw container_app_url)"; \
+	APP_FQDN="$${APP_URL#https://}"; \
+	VERIFICATION_ID="$$($(TF) output -raw custom_domain_verification_id)"; \
+	CNAME_TARGET="$$(dig +short CNAME "$$DOMAIN" | sed 's/\.$$//')"; \
+	TXT_TARGET="$$(dig +short TXT "asuid.$$DOMAIN" | tr -d '\"' | tr -d '[:space:]')"; \
+	printf "Expected CNAME: %s -> %s\n" "$$DOMAIN" "$$APP_FQDN"; \
+	printf "Expected TXT: asuid.%s -> %s\n" "$$DOMAIN" "$$VERIFICATION_ID"; \
+	if [ "$$CNAME_TARGET" != "$$APP_FQDN" ]; then echo "CNAME is not propagated or does not match; DNS returned '$$CNAME_TARGET'."; exit 1; fi; \
+	if [ "$$TXT_TARGET" != "$$VERIFICATION_ID" ]; then echo "TXT is not propagated or does not match; DNS returned '$$TXT_TARGET'."; exit 1; fi; \
+	printf "DNS checks passed. Scale to one replica and bind/reissue the certificate? [y/N] "; \
+	IFS= read -r CONFIRM; \
+	[ "$$CONFIRM" = "y" ] || { echo "Cancelled."; exit 1; }; \
+	az containerapp update --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --min-replicas 1; \
+	ATTEMPTS=0; \
+	until curl --silent --show-error --fail "$$APP_URL/api/v1/health" >/dev/null; do \
+		ATTEMPTS=$$((ATTEMPTS + 1)); \
+		if [ "$$ATTEMPTS" -ge 36 ]; then echo "App health check did not pass within 3 minutes."; exit 1; fi; \
+		sleep 5; \
+	done; \
+	az containerapp hostname bind \
+		--hostname "$$DOMAIN" \
+		--name "$$($(TF) output -raw container_app_name)" \
+		--resource-group "$$($(TF) output -raw resource_group_name)" \
+		--environment "$$($(TF) output -raw container_app_environment_name)" \
+		--validation-method CNAME; \
+	az containerapp hostname list \
+		--name "$$($(TF) output -raw container_app_name)" \
+		--resource-group "$$($(TF) output -raw resource_group_name)" \
+		--output table

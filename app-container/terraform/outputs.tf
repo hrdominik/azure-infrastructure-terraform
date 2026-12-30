@@ -8,6 +8,11 @@ output "container_app_name" {
   value       = azurerm_container_app.this.name
 }
 
+output "container_app_environment_name" {
+  description = "Container Apps managed environment name for hostname/certificate commands."
+  value       = azurerm_container_app_environment.this.name
+}
+
 output "container_app_url" {
   description = "HTTPS URL assigned by Azure Container Apps."
   value       = "https://${azurerm_container_app.this.ingress[0].fqdn}"

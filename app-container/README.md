@@ -52,62 +52,13 @@ The `deploy` target is an imperative image release; it does not build or apply T
 
 ### Custom Domain & HTTPS
 
-For a subdomain such as `app.example.com`, point its `CNAME` directly to the generated Container App FQDN (no proxy or intermediate CNAME). Add a `TXT` record named `asuid.app` whose value is the app's custom-domain verification ID. If a CAA policy exists at the root domain, it must allow `0 issue digicert.com`.
+Deploy the app first with `make deploy`. For a subdomain such as `app.example.com`, the DNS provider must point its `CNAME` directly to the generated Container App FQDN; do not put a proxy or intermediate CNAME in front of it. Add a `TXT` record named `asuid.app` with the verification value. If a CAA policy exists at the root domain, it must allow `0 issue digicert.com`.
 
-After both records have propagated, run these commands from `app-container/`:
+From `app-container/`, run `make set-custom-url` (alias: `make register-hostname`). Enter the full lowercase hostname when prompted. The target prints the expected CNAME/TXT values and checks DNS. On the first run, DNS is probably not configured yet, so it exits without binding. Create the records, wait for propagation, then run the same target again. It raises the minimum replica count to one and binds the hostname with an Azure-managed certificate.
 
-```bash
-DOMAIN="app.example.com"
-RESOURCE_GROUP="$(terraform -chdir=terraform output -raw resource_group_name)"
-CONTAINER_APP="$(terraform -chdir=terraform output -raw container_app_name)"
-ENVIRONMENT_ID="$(az containerapp show \
-  --name "$CONTAINER_APP" \
-  --resource-group "$RESOURCE_GROUP" \
-  --query properties.managedEnvironmentId \
-  --output tsv)"
-APP_FQDN="$(terraform -chdir=terraform output -raw container_app_url | sed 's#^https://##')"
-VERIFICATION_ID="$(terraform -chdir=terraform output -raw custom_domain_verification_id)"
+To retry a failed issuance or renewal, run `make renew-certificate` and enter the hostname again. It rechecks DNS, ensures one replica is running, and resubmits the managed-certificate binding. Confirm the domain shows **Secured** in Azure and verify `https://<your-domain>/api/v1/health` before changing any existing production DNS record.
 
-printf 'CNAME target: %s\nTXT value: %s\n' "$APP_FQDN" "$VERIFICATION_ID"
-dig +short CNAME "$DOMAIN"
-dig +short TXT "asuid.$DOMAIN"
-```
-
-Confirm the DNS answers match the displayed values, then keep the app running during certificate issuance. This stack defaults to scale-to-zero, so temporarily set one replica before validation:
-
-```bash
-az containerapp update \
-  --name "$CONTAINER_APP" \
-  --resource-group "$RESOURCE_GROUP" \
-  --min-replicas 1 \
-  --max-replicas 1
-curl -fsS "https://$APP_FQDN/api/v1/health"
-```
-
-Register and bind the hostname. Without a supplied certificate, `hostname bind` looks for or creates a free managed certificate:
-
-```bash
-az containerapp hostname add \
-  --hostname "$DOMAIN" \
-  --name "$CONTAINER_APP" \
-  --resource-group "$RESOURCE_GROUP"
-
-az containerapp hostname bind \
-  --hostname "$DOMAIN" \
-  --name "$CONTAINER_APP" \
-  --resource-group "$RESOURCE_GROUP" \
-  --environment "$ENVIRONMENT_ID" \
-  --validation-method CNAME
-
-az containerapp hostname list \
-  --name "$CONTAINER_APP" \
-  --resource-group "$RESOURCE_GROUP" \
-  --output table
-```
-
-Wait until the Azure portal reports the custom domain as **Secured**, then verify `curl -fsS "https://$DOMAIN/api/v1/health"`. Keep the app running for automatic certificate renewal. Because the default `container_app_min_replicas` is `0`, scale-to-zero does not guarantee that renewal validation can reach a running app. For reliable automatic renewal, set `container_app_min_replicas = 1` in `terraform/terraform.tfvars`, then run `make prepare` and `make apply`; this incurs ongoing replica cost. Returning to zero saves compute but means you must ensure the app is running when Azure renews the certificate. Do not change a live production DNS record until the new hostname and health check are verified.
-
-See [Microsoft's managed-certificate requirements](https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-managed-certificates) and [Azure CLI hostname commands](https://learn.microsoft.com/en-us/cli/azure/containerapp/hostname).
+`make scale-one` keeps one replica running; `make scale-zero` returns the app to scale-to-zero. Both are runtime overrides, and Terraform ignores changes to `min_replicas` so a later `apply` does not undo them. Microsoft requires the app to be running for certificate validation and renewal, so automatic renewal is not guaranteed while scaled to zero. Keeping one replica running costs extra compute; if you scale to zero, use `make renew-certificate` when renewal is needed. See [Microsoft's managed-certificate requirements](https://learn.microsoft.com/en-us/azure/container-apps/custom-domains-managed-certificates).
 
 `make logs` streams the current Container Apps logs. Logs are not retained in a Log Analytics workspace by this cost-minimal configuration.
 

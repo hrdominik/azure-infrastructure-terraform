@@ -102,6 +102,10 @@ resource "azurerm_postgresql_flexible_server" "this" {
   tags                          = merge(local.common_tags, { "Component" = "Database" })
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.database]
+
+  lifecycle {
+    ignore_changes = [zone]
+  }
 }
 
 resource "azurerm_postgresql_flexible_server_database" "this" {
@@ -248,6 +252,7 @@ resource "azurerm_container_app" "this" {
   lifecycle {
     ignore_changes = [
       template[0].container[0].image,
+      template[0].min_replicas,
       ingress[0].external_enabled,
       ingress[0].target_port,
     ]
