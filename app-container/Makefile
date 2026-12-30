@@ -41,6 +41,8 @@ STATE_ARGS := -var="state_storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
               -var="foundation_state_container_name=$(FOUNDATION_STATE_CONTAINER_NAME)" \
               -var="foundation_state_key=$(FOUNDATION_STATE_KEY)"
 
+ADD_CUSTOM_HOSTNAME ?= false
+
 .PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs scale-one scale-zero set-custom-url register-hostname renew-certificate bind-managed-certificate
 
 help:
@@ -245,6 +247,9 @@ scale-one: check-login check-backend init
 scale-zero: check-login check-backend init
 	az containerapp update --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --min-replicas 0
 
+set-custom-url register-hostname: ADD_CUSTOM_HOSTNAME = true
+renew-certificate: ADD_CUSTOM_HOSTNAME = false
+
 set-custom-url register-hostname renew-certificate: bind-managed-certificate
 
 bind-managed-certificate: check-login check-backend init
@@ -272,6 +277,12 @@ bind-managed-certificate: check-login check-backend init
 		if [ "$$ATTEMPTS" -ge 36 ]; then echo "App health check did not pass within 3 minutes."; exit 1; fi; \
 		sleep 5; \
 	done; \
+	if [ "$(ADD_CUSTOM_HOSTNAME)" = "true" ]; then \
+		az containerapp hostname add \
+			--hostname "$$DOMAIN" \
+			--name "$$($(TF) output -raw container_app_name)" \
+			--resource-group "$$($(TF) output -raw resource_group_name)"; \
+	fi; \
 	az containerapp hostname bind \
 		--hostname "$$DOMAIN" \
 		--name "$$($(TF) output -raw container_app_name)" \
