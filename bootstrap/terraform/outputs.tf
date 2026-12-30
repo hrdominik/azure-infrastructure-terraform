@@ -13,11 +13,15 @@ output "state_containers" {
   value       = sort(keys(azurerm_storage_container.projects))
 }
 
-output "basic_vm_backend_env" {
-  description = "Copy-paste values for basic-vm/.env.backend (or basic-vm/Makefile)."
-  value       = <<-EOT
-    STATE_RG_NAME=${azurerm_resource_group.this.name}
-    STATE_STORAGE_ACCOUNT=${azurerm_storage_account.this.name}
-    STATE_CONTAINER_NAME=${try(azurerm_storage_container.projects[var.basic_vm_container_name].name, "")}
-  EOT
+output "backend_env" {
+  description = "Backend environment settings per project."
+
+  value = {
+    for name, container in azurerm_storage_container.projects :
+    name => <<-EOT
+      STATE_RG_NAME=${azurerm_resource_group.this.name}
+      STATE_STORAGE_ACCOUNT=${azurerm_storage_account.this.name}
+      STATE_CONTAINER_NAME=${container.name}
+    EOT
+  }
 }

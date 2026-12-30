@@ -10,8 +10,5 @@ storage_account_name = "vsedhrstatfs001" # Globally unique, 3-24 lowercase alpha
 
 # Add one container name per Terraform project in this repository
 project_containers = [
-  "vsedhrcntbasicvm001",
-  "vsedhrcntghrunner001",
-  "vsedhrcntn8n001",
+  "vsedhrcntfoundation001"
 ]
-basic_vm_container_name = "vsedhrcntbasicvm001"

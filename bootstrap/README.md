@@ -4,7 +4,7 @@
 
 ## Overview
 
-This stack creates the central Azure Storage Account used by all other Terraform stacks in this repository (`basic-vm`, `github-runner`, `n8n`, and any future projects).
+This stack creates the central Azure Storage Account used by all other Terraform stacks in this repository each per folder.
 
 Each project gets its own isolated private Blob Container inside the Storage Account by adding an entry to `project_containers`. Because this stack bootstraps the remote backend itself, it intentionally keeps a local `terraform.tfstate`.
 
@@ -36,15 +36,17 @@ make prepare
 make apply
 ```
 
-### Passing Backend Config to `basic-vm`
+### Passing Backend Configuration to Projects
 
-After `make apply`, export the generated backend settings directly into `basic-vm/.env.backend` (git-ignored):
+After `make apply`, export the generated backend settings for the corresponding storage container into the project's `.env.backend` file (git-ignored):
 
 ```bash
-terraform -chdir=terraform output -raw basic_vm_backend_env > ../basic-vm/.env.backend
+terraform -chdir=terraform output -json backend_env \
+  | jq -er '."<container-name>"' \
+  > ../<project-name>/.env.backend
 ```
 
-`basic_vm_container_name` must match an entry in `project_containers`. If you change the `basic-vm` container name, update both values before applying. Otherwise the exported container name is empty and `basic-vm` refuses backend initialization.
+Replace `<container-name>` with the storage container name defined in `project_containers` and `<project-name>` with the target project directory.
 
 ### Adding a New Project Later
 

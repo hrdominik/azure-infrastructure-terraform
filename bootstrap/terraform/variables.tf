@@ -89,20 +89,9 @@ variable "container_soft_delete_retention_days" {
 variable "project_containers" {
   description = "List of Blob Container names — add one entry per Terraform project/stack."
   type        = list(string)
-  default = [
-    "vsedhrcntbasicvm001",
-    "vsedhrcntghrunner001",
-    "vsedhrcntn8n001",
-  ]
 
   validation {
     condition     = alltrue([for c in var.project_containers : can(regex("^[a-z0-9]([a-z0-9-]{1,61}[a-z0-9])?$", c))])
     error_message = "Each container name must be 3-63 lowercase alphanumeric characters or hyphens, starting and ending with a letter or number."
   }
-}
-
-variable "basic_vm_container_name" {
-  description = "Name of the basic-vm container in project_containers, used for the backend output."
-  type        = string
-  default     = "vsedhrcntbasicvm001"
 }
