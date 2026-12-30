@@ -1,0 +1,17 @@
+# Copy to terraform/terraform.tfvars and set subscription ID, unique ACR name and alert recipient.
+subscription_id            = "00000000-0000-0000-0000-000000000000"
+
+project_name               = "fdn"
+resource_group_name        = "VSEDHRRGFDN001"
+
+acr_name                   = "vsedhracr001"
+acr_sku                    = "Basic"
+
+environment                = "Personal"
+owner                      = "dominik.hoehr"
+
+budget_amount              = 10
+budget_start_date          = "2026-12-01T00:00:00Z"
+budget_notification_emails = ["you@example.com"]
+budget_actual_thresholds   = [50, 80, 100]
+budget_forecast_threshold  = 100
