@@ -14,8 +14,8 @@ output "container_app_environment_name" {
 }
 
 output "container_app_url" {
-  description = "HTTPS URL assigned by Azure Container Apps."
-  value       = "https://${azurerm_container_app.this.ingress[0].fqdn}"
+  description = "Public HTTPS URL formed from the app name and Container Apps environment default domain."
+  value       = "https://${azurerm_container_app.this.name}.${azurerm_container_app_environment.this.default_domain}"
 }
 
 output "custom_domain_verification_id" {
