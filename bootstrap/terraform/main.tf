@@ -43,12 +43,12 @@ resource "azurerm_storage_account" "this" {
   tags = merge(local.common_tags, { "Component" = "StateStorage" })
 }
 
-resource "azurerm_management_lock" "state_storage" {
-  name       = "VSEDHRLCKTFS001"
-  scope      = azurerm_storage_account.this.id
-  lock_level = "CanNotDelete"
-  notes      = "Protect the Terraform state Storage Account from accidental deletion."
-}
+# resource "azurerm_management_lock" "state_storage" {
+#   name       = "VSEDHRLCKTFS001"
+#   scope      = azurerm_storage_account.this.id
+#   lock_level = "CanNotDelete"
+#   notes      = "Protect the Terraform state Storage Account from accidental deletion."
+# }
 
 # ------------------------------------------------------------------------------
 # RBAC: Grant current Azure CLI user Storage Blob Data Contributor
