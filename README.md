@@ -5,9 +5,11 @@ Personal Infrastructure as Code (Terraform) collection for cost-optimized worklo
 ## Projects
 
 | Directory | Purpose | Status |
-|---|---|---|
+| --- | --- | --- |
 | [`bootstrap/`](bootstrap/README.md) | Azure Storage Account (`Standard_LRS`, Entra ID RBAC, versioning) for Terraform remote state with one private container per project. | README + Terraform |
-| [`basic-vm/`](basic-vm/README.md) | Minimal single Linux VM (2 GB RAM) with VNet, NSG, ACR, €45 monthly budget, remote state, and cloud-init for Docker web workloads (first workload: Consulting Time Tracker Collaboration). | README + Terraform |
+| [`basic-vm/`](basic-vm/README.md) | Minimal single Linux VM (2 GB RAM) with VNet, NSG, optional pull access to the shared Foundation ACR, €45 monthly Resource Group budget, and cloud-init for Docker web workloads. | README + Terraform |
+| [`foundation/`](foundation/README.md) | Shared ACR Basic registry for container workloads, with a separate remote state. | Terraform |
+| [`app-container/`](app-container/README.md) | North Europe Container Apps Consumption workload with private PostgreSQL Flexible Server connectivity. | Terraform + deployment workflow |
 | [`github-runner/`](github-runner/README.md) | Cost-optimized self-hosted GitHub Actions runner setup on Azure (scale-to-zero Container Apps Jobs / optional VM). | README / Concept |
 | [`n8n/`](n8n/README.md) | Hub-spoke network setup for n8n and an ephemeral DevTest VM. | README / Concept |
 
@@ -22,7 +24,7 @@ Personal Infrastructure as Code (Terraform) collection for cost-optimized worklo
 Use `VSEDHR<RESOURCE><PURPOSE><NNN>` without separators: `VSE` identifies the subscription context, `DHR` the owner, followed by a resource abbreviation, an optional functional or technical purpose, and a three-digit counter starting at `001`. For example, `VSEDHRRGTFS001` is the Terraform state Resource Group. Choose concise, stable purpose identifiers such as `TFS`, `BASICVM`, `GHRUNNER`, or `N8N`.
 
 | Abbreviation | Resource or identifier | Example |
-|---|---|---|
+| --- | --- | --- |
 | `RG` | Resource Group | `VSEDHRRGTFS001` |
 | `STA` | Storage Account | `vsedhrstatfs001` |
 | `CNT` | Blob Container | `vsedhrcntbasicvm001` |

@@ -23,17 +23,17 @@ output "ssh_command" {
   value       = "ssh ${var.admin_username}@${azurerm_public_ip.this.ip_address}"
 }
 
-output "acr_name" {
-  description = "Name of the Azure Container Registry (if enabled)."
-  value       = var.enable_acr ? azurerm_container_registry.this[0].name : null
-}
-
-output "acr_login_server" {
-  description = "Login server URL of the Azure Container Registry (if enabled)."
-  value       = var.enable_acr ? azurerm_container_registry.this[0].login_server : null
-}
-
 output "vm_admin_username" {
   description = "SSH username configured on the VM."
   value       = var.admin_username
+}
+
+output "acr_name" {
+  description = "Shared foundation ACR name, when enable_acr is true."
+  value       = var.enable_acr ? data.terraform_remote_state.foundation[0].outputs.acr_name : null
+}
+
+output "acr_login_server" {
+  description = "Shared foundation ACR login server, when enable_acr is true."
+  value       = local.acr_login_server != "" ? local.acr_login_server : null
 }

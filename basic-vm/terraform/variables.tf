@@ -42,6 +42,35 @@ variable "extra_tags" {
   default     = {}
 }
 
+variable "enable_acr" {
+  description = "Use the shared Azure Container Registry from the foundation stack and grant the VM AcrPull."
+  type        = bool
+  default     = true
+}
+
+variable "foundation_state_resource_group_name" {
+  description = "Resource Group containing the Terraform state Storage Account."
+  type        = string
+  default     = "VSEDHRRGTFS001"
+}
+
+variable "foundation_state_storage_account_name" {
+  description = "Storage Account containing the foundation Terraform state."
+  type        = string
+}
+
+variable "foundation_state_container_name" {
+  description = "Blob container containing the foundation Terraform state."
+  type        = string
+  default     = "vsedhrcntfdn001"
+}
+
+variable "foundation_state_key" {
+  description = "State blob key for the foundation stack."
+  type        = string
+  default     = "foundation.tfstate"
+}
+
 # ------------------------------------------------------------------------------
 # Resource Group & Naming Overrides
 # ------------------------------------------------------------------------------
@@ -258,44 +287,6 @@ variable "auto_shutdown_timezone" {
   description = "Timezone for the auto-shutdown schedule."
   type        = string
   default     = "W. Europe Standard Time"
-}
-
-# ------------------------------------------------------------------------------
-# Azure Container Registry (ACR)
-# ------------------------------------------------------------------------------
-
-variable "enable_acr" {
-  description = "Provision an Azure Container Registry (Basic SKU) and grant the VM Managed Identity AcrPull."
-  type        = bool
-  default     = true
-}
-
-variable "acr_name" {
-  description = "Globally unique name for the Azure Container Registry (5-50 lowercase alphanumeric characters, no hyphens)."
-  type        = string
-  default     = null
-
-  validation {
-    condition     = var.acr_name == null || can(regex("^[a-z0-9]{5,50}$", var.acr_name))
-    error_message = "acr_name must be 5-50 lowercase alphanumeric characters (no hyphens or special characters)."
-  }
-}
-
-variable "acr_sku" {
-  description = "SKU for Azure Container Registry. Basic (~€4.50/month) is the most cost-effective tier."
-  type        = string
-  default     = "Basic"
-
-  validation {
-    condition     = contains(["Basic", "Standard", "Premium"], var.acr_sku)
-    error_message = "acr_sku must be Basic, Standard, or Premium."
-  }
-}
-
-variable "acr_admin_enabled" {
-  description = "Enable ACR admin user. Keep false to rely on Managed Identity (AcrPull) + az acr login."
-  type        = bool
-  default     = false
 }
 
 # ------------------------------------------------------------------------------

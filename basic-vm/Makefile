@@ -20,11 +20,22 @@ STATE_CONTAINER_NAME  ?= vsedhrcntbasicvm001
 STATE_KEY             ?= $(WORKSPACE_NAME).tfstate
 USE_AZUREAD_AUTH      ?= true
 
+# Shared ACR from the foundation Terraform state
+FOUNDATION_STATE_RG_NAME         ?= $(STATE_RG_NAME)
+FOUNDATION_STATE_STORAGE_ACCOUNT ?= $(STATE_STORAGE_ACCOUNT)
+FOUNDATION_STATE_CONTAINER_NAME  ?= vsedhrcntfdn001
+FOUNDATION_STATE_KEY             ?= foundation.tfstate
+
 BACKEND_CONFIG := -backend-config="resource_group_name=$(STATE_RG_NAME)" \
                   -backend-config="storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
                   -backend-config="container_name=$(STATE_CONTAINER_NAME)" \
                   -backend-config="key=$(STATE_KEY)" \
                   -backend-config="use_azuread_auth=$(USE_AZUREAD_AUTH)"
+
+FOUNDATION_STATE_ARGS := -var="foundation_state_resource_group_name=$(FOUNDATION_STATE_RG_NAME)" \
+                         -var="foundation_state_storage_account_name=$(FOUNDATION_STATE_STORAGE_ACCOUNT)" \
+                         -var="foundation_state_container_name=$(FOUNDATION_STATE_CONTAINER_NAME)" \
+                         -var="foundation_state_key=$(FOUNDATION_STATE_KEY)"
 
 TF := terraform -chdir=$(WORKING_DIR)
 
@@ -70,6 +81,10 @@ help:
 	@echo "  STATE_CONTAINER_NAME  = $(STATE_CONTAINER_NAME)"
 	@echo "  STATE_KEY             = $(STATE_KEY)"
 	@echo "  USE_AZUREAD_AUTH      = $(USE_AZUREAD_AUTH)"
+	@echo "  FOUNDATION_STATE_RG_NAME         = $(FOUNDATION_STATE_RG_NAME)"
+	@echo "  FOUNDATION_STATE_STORAGE_ACCOUNT = $(FOUNDATION_STATE_STORAGE_ACCOUNT)"
+	@echo "  FOUNDATION_STATE_CONTAINER_NAME  = $(FOUNDATION_STATE_CONTAINER_NAME)"
+	@echo "  FOUNDATION_STATE_KEY             = $(FOUNDATION_STATE_KEY)"
 	@echo "  APP_DIR               = $(APP_DIR)"
 	@echo "  APP_SOURCE_DIR        = $(APP_SOURCE_DIR)"
 	@echo ""
@@ -131,7 +146,7 @@ validate:
 # Terraform-Plan erstellen
 plan: check-login check-tfvars init validate
 	@echo "Erstelle Terraform-Plan ($(TFVARS_FILE))..."
-	$(TF) plan -var-file="$(TFVARS_FILE)" -out="$(PLAN_FILE)"
+	$(TF) plan -var-file="$(TFVARS_FILE)" $(FOUNDATION_STATE_ARGS) -out="$(PLAN_FILE)"
 
 # Kompletter Workflow: Format -> Init -> Validate -> Plan
 prepare: fmt plan
@@ -158,7 +173,7 @@ destroy: check-login check-tfvars
 	@echo "Alle Ressourcen werden PERMANENT gelöscht!"
 	@echo "=================================================="
 	@printf "Sind Sie SICHER, dass Sie fortfahren möchten? [y/N] " && read ans && [ "$${ans:-N}" = "y" ]
-	$(TF) destroy -var-file="$(TFVARS_FILE)"
+	$(TF) destroy -var-file="$(TFVARS_FILE)" $(FOUNDATION_STATE_ARGS)
 
 # Terraform-Plan anzeigen
 show:
@@ -180,7 +195,7 @@ state list:
 # State mit Azure synchronisieren
 refresh: check-login check-tfvars
 	@echo "Synchronisiere State mit Azure-Infrastruktur..."
-	$(TF) refresh -var-file="$(TFVARS_FILE)"
+	$(TF) refresh -var-file="$(TFVARS_FILE)" $(FOUNDATION_STATE_ARGS)
 
 # Lokale Plan-Dateien bereinigen (State und Lockfile bleiben bewusst erhalten)
 clean:

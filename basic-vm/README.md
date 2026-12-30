@@ -1,6 +1,6 @@
 # terraform-azure-basic-vm
 
-**Minimal, cost-optimized single Linux VM on Microsoft Azure with VNet, NSG, Azure Container Registry (ACR), €45 monthly budget guardrail, and cloud-init for Docker web workloads.**
+**Minimal, cost-optimized single Linux VM on Microsoft Azure with VNet, NSG, shared Foundation ACR access, €45 monthly budget guardrail, and cloud-init for Docker web workloads.**
 
 ## Overview
 
@@ -8,7 +8,9 @@ This stack provisions a lean Azure foundation to host 1–2 lightweight Dockeriz
 
 The included application profile is the **Consulting Time Tracker Collaboration** backend (FastAPI + React SPA + PostgreSQL 17), fronted by Caddy. Cloud-init prepares the VM and Docker; `make deploy` separately transfers the application profile and starts the containers.
 
-Resources follow the [repository naming convention](../README.md#resource-naming). With the default `project_name = "basic-vm"`, the Resource Group is `VSEDHRRGBASICVM001` and the subnet is `VSEDHRSNETBASICVM001`. The example ACR name is `vsedhracrbasicvm001`; check global availability before use.
+Resources follow the [repository naming convention](../README.md#resource-naming). With the default `project_name = "basic-vm"`, the Resource Group is `VSEDHRRGBASICVM001` and the subnet is `VSEDHRSNETBASICVM001`. The VM reads the shared registry's login server and resource ID from the `foundation` Terraform state; it does not create an ACR.
+
+The shared ACR is outside the Basic-VM Resource Group. Its entry in the diagram is a dependency note, not a resource deployed here. The Foundation stack must be applied first so its remote-state outputs exist.
 
 ## Architecture
 
@@ -25,10 +27,8 @@ Resources follow the [repository naming convention](../README.md#resource-naming
                 │            Resource Group: VSEDHRRGPBASICVM001           │
                 │            Monthly Budget: €45 (Actual + Forecast)       │
                 │                                                          │
-                │  ┌───────────────────────┐   AcrPull (Managed Identity)  │
-                │  │ Azure Container       │◄───────────────────────────┐  │
-                │  │ Registry (Basic SKU)  │                            │  │
-                │  └───────────────────────┘                            │  │
+                │  Dependency: Shared Foundation ACR (separate RG)      │  │
+                │  VM SystemAssigned identity has AcrPull; no ACR here   │  │
                 │                                                       │  │
                 │  ┌─────────────────────────────────────────────────┐  │  │
                 │  │  VNet (10.10.0.0/16)                            │  │  │
@@ -58,7 +58,7 @@ Resources follow the [repository naming convention](../README.md#resource-naming
 | **`Standard_LRS` OS Disk (30 GB)** | Lowest storage cost (~€1.50/month); upgradeable to `StandardSSD_LRS` via variable |
 | **Static `Standard` Public IP + optional Azure DNS label** | Basic SKU Public IPs are retired; optional `public_ip_domain_name_label` gives `<label>.<region>.cloudapp.azure.com` for free Let's Encrypt HTTPS via Caddy without buying a domain |
 | **NSG instead of Azure Firewall / App Gateway** | Zero cost; SSH (22) restricted to your IP, HTTP/HTTPS (80/443) open to Caddy |
-| **ACR Basic + SystemAssigned Managed Identity (`AcrPull`)** | No static registry passwords on the VM; lightweight `curl`+`jq` IMDS script (`acr-login.sh`) avoids installing 600 MB Azure CLI on the 2 GB VM |
+| **Foundation ACR + SystemAssigned Managed Identity (`AcrPull`)** | Shared registry; cloud-init receives its endpoint from Foundation state, and the VM has pull-only access without static credentials |
 | **Caddy Reverse Proxy** | Automatic TLS (Let's Encrypt) and clean path to host a second Docker web app on the same VM later |
 | **Resource Group Budget (€45/month)** | Alerts at 50%, 80%, 100% actual spend and 100% forecasted spend |
 
@@ -77,11 +77,11 @@ basic-vm/
 └── terraform/
     ├── versions.tf                    # Terraform & azurerm (~> 4.0) provider config
     ├── variables.tf                   # Fully variabilized inputs with validations
-    ├── locals.tf                      # Naming, tagging and ACR endpoint
+    ├── locals.tf                      # Resource naming and derived values
     ├── main.tf                        # RG, VNet, Subnet, NSG, Public IP, NIC, Linux VM, optional auto-shutdown
-    ├── acr.tf                         # Optional ACR (Basic) + AcrPull role assignment
+    ├── foundation_acr.tf              # Optional Foundation state reference + VM AcrPull role assignment
     ├── budget.tf                      # Monthly Consumption Budget (€45 default)
-    ├── outputs.tf                     # Public IP, SSH and ACR details
+    ├── outputs.tf                     # Public IP, SSH and shared ACR details
     ├── terraform.tfvars.example       # Template for local configuration
     └── templates/
         └── cloud-init.yaml.tftpl      # Swap, Docker and ACR IMDS login
@@ -94,6 +94,7 @@ basic-vm/
 - GNU `make`
 - SSH key pair (e.g. `~/.ssh/id_ed25519.pub`)
 - Docker CLI and daemon for pushing the application image after the ACR is provisioned
+- Foundation stack applied with the shared ACR and its remote-state container available
 
 ## Quick Start (via Make)
 
@@ -111,12 +112,14 @@ cp terraform/terraform.tfvars.example terraform/terraform.tfvars
 
 *(Alternatively, pass `STATE_STORAGE_ACCOUNT=<name>` on the CLI or set it directly in `Makefile`.)*
 
+Apply the [`foundation` stack](../foundation/README.md) first so the shared ACR and its remote state outputs exist. `basic-vm` reads the Foundation state from the same Storage Account; the Makefile defaults to container `vsedhrcntfdn001` and key `foundation.tfstate`.
+
 Edit `terraform/terraform.tfvars` (excluded from Git via `.gitignore`):
 
 - `subscription_id`: your Azure subscription ID (`az account show --query id -o tsv`)
 - `ssh_allowed_source_prefixes`: your current public IP (`["$(curl -s ifconfig.me)/32"]`)
 - `ssh_public_key`: contents of your `~/.ssh/id_ed25519.pub`
-- `acr_name`: globally unique lowercase alphanumeric name (5–50 chars)
+- `enable_acr`: `true` to grant the VM's system-assigned identity pull access to the Foundation ACR
 - `budget_notification_emails`: your email address for €45 budget alerts
 
 If migrating from the previous configuration, remove the old application fields from `terraform/terraform.tfvars` after transferring their values to `app/.env`. They are no longer Terraform inputs. Keep infrastructure inputs such as `app_port` when using the optional direct NSG rule. Do not copy secrets into Git or share them in logs.
@@ -131,7 +134,7 @@ make cloud-init-wait  # waits until VM setup and Docker installation complete
 make ssh              # optional: connect before application deployment
 ```
 
-The VM is accessible over SSH using the configured key from an allowed source IP. No application, database, or Caddy container is started by cloud-init. Its managed identity receives `AcrPull`; the deployment script obtains a short-lived registry token when needed.
+The VM is accessible over SSH using the configured key from an allowed source IP. No application, database, or Caddy container is started by cloud-init. When `enable_acr = true`, Terraform reads the Foundation registry endpoint, assigns `AcrPull` to the VM identity, and passes the endpoint to cloud-init. The deployment script exchanges a short-lived Managed Identity token for an ACR pull token when needed.
 
 ### 3. Push the Application Image
 
@@ -144,7 +147,7 @@ docker tag LOCAL_IMAGE:TAG REGISTRY.azurecr.io/ctt-collaboration:latest
 docker push REGISTRY.azurecr.io/ctt-collaboration:latest
 ```
 
-Replace `LOCAL_IMAGE:TAG` and `REGISTRY.azurecr.io` with your image and login server. For a registry in **RBAC Registry Permissions** mode, an inherited subscription `Owner` role permits push. With **RBAC Registry + ABAC Repository Permissions**, `Owner` does not grant image access; assign `Container Registry Repository Writer` separately. The VM's `AcrPull` assignment is for RBAC-only mode; ABAC-enabled registries require `Container Registry Repository Reader` instead. See [ACR roles](https://learn.microsoft.com/en-us/azure/container-registry/container-registry-rbac-built-in-roles-directory-reference).
+Replace `LOCAL_IMAGE:TAG` and `REGISTRY.azurecr.io` with your image and login server. The Foundation stack grants `AcrPush` to the identity that applied it; grant `AcrPush` to another publisher explicitly. The VM receives only `AcrPull`. If Foundation later uses ABAC repository permissions, use the corresponding repository-reader/writer roles instead.
 
 ### 4. Deploy the Application
 
@@ -178,7 +181,7 @@ After changing the profile or pushing a new image, run `make deploy`. It transfe
 
 ### Stop and Start the VM
 
-Run from `basic-vm/`. Deallocate the VM to stop compute charges without deleting the Resource Group or ACR:
+Run from `basic-vm/`. Deallocate the VM to stop compute charges without deleting its Resource Group:
 
 ```bash
 make stop-vm
@@ -190,7 +193,7 @@ Start the VM again:
 make start-vm
 ```
 
-The static Public IP remains assigned while the Public IP resource exists. Disk, Public IP, and ACR charges continue while the VM is deallocated. After the first successful deployment, Docker restarts previously running containers on VM startup using `restart: unless-stopped`; manually stopped containers remain stopped.
+The static Public IP remains assigned while the Public IP resource exists. Disk and Public IP charges continue while the VM is deallocated. The shared ACR continues billing independently in the Foundation Resource Group. After the first successful deployment, Docker restarts previously running containers on VM startup using `restart: unless-stopped`; manually stopped containers remain stopped.
 
 ## Key Variables
 
@@ -202,7 +205,7 @@ The static Public IP remains assigned while the Public IP resource exists. Disk,
 | `ssh_public_key` | *(required)* | OpenSSH public key injected into VM |
 | `ssh_allowed_source_prefixes` | *(required)* | Allowed CIDRs for SSH (port 22) |
 | `public_ip_domain_name_label` | `null` | Optional Azure FQDN, selectable as `SITE_ADDRESS` in `app/.env` |
-| `enable_acr` | `true` | Provision ACR Basic + `AcrPull` Managed Identity |
+| `enable_acr` | `true` | Read the shared Foundation ACR and grant the VM `AcrPull` |
 | `enable_budget` | `true` | Provision monthly Consumption Budget |
 | `budget_amount` | `45` | Monthly budget limit (€45 on EUR subscriptions) |
 | `enable_auto_shutdown` | `false` | Optional daily VM auto-shutdown schedule |
@@ -214,14 +217,14 @@ The static Public IP remains assigned while the Public IP resource exists. Disk,
 | **Linux VM** (`Standard_B1ms`, 24/7) | ~€13–€16 | 1 vCPU, 2 GiB RAM; lower if auto-shutdown enabled |
 | **OS Disk** (30 GB `Standard_LRS`) | ~€1.50 | ~€2.50 with `StandardSSD_LRS` |
 | **Public IP** (`Standard`, Static) | ~€3.00 | Required for direct ingress |
-| **Azure Container Registry** (`Basic`) | ~€4.50 | Includes 10 GiB storage; set `enable_acr = false` if using GHCR |
+| **Foundation ACR** (`Basic`, shared) | ~€4.50 | Billed in the Foundation Resource Group; excluded from the Basic-VM Resource Group budget |
 | **VNet, Subnet, NSG, Budget** | €0 | Free |
-| **Estimated Total** | **~€22–€25/month** | Comfortably below the **€45/month** budget guardrail |
+| **Combined Estimated Total** | **~€22–€25/month** | Includes the shared ACR; the Basic-VM budget covers only its own Resource Group |
 
 ## Security Notes
 
 - **Never commit local `.env`, `terraform.tfvars`, state, or plan files:** The application `.env` contains secrets. Old Terraform files and historical state or plans may still contain previously supplied secrets.
-- **Remote State:** Terraform state is stored in the `vsedhrcntbasicvm001` container by default, in the Azure Storage Account provisioned by [`bootstrap/`](../bootstrap/README.md), using Entra ID RBAC (`use_azuread_auth = true`, no static storage keys). For long-term production use, consider moving app secrets into Azure Key Vault.
+- **Remote State:** Terraform state is stored in the `vsedhrcntbasicvm001` container by default. The Basic-VM stack also reads the Foundation state in `vsedhrcntfdn001`, both in the Azure Storage Account provisioned by [`bootstrap/`](../bootstrap/README.md), using Entra ID RBAC (`use_azuread_auth = true`, no static storage keys). For long-term production use, consider moving app secrets into Azure Key Vault.
 - **SSH access:** Password authentication is disabled; keep `ssh_allowed_source_prefixes` restricted to your own IP (`/32`).
 - **HTTPS & `COOKIE_SECURE`:** Set `SITE_ADDRESS` and `COOKIE_SECURE` consistently in `app/.env`. Caddy obtains certificates when the hostname resolves and ports 80/443 are reachable.
 

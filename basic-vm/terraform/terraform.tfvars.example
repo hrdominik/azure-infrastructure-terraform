@@ -8,6 +8,7 @@ location        = "germanywestcentral"
 project_name    = "basic-vm"
 environment     = "Personal"
 owner           = "dominik.hoehr"
+enable_acr       = true
 
 # ------------------------------------------------------------------------------
 # Networking & Security
@@ -29,13 +30,6 @@ os_disk_storage_account_type = "Standard_LRS"
 enable_swap                  = true
 swap_size_mb                 = 2048
 enable_auto_shutdown         = false
-
-# ------------------------------------------------------------------------------
-# Azure Container Registry (Basic SKU ~€4.50/month)
-# ------------------------------------------------------------------------------
-enable_acr = true
-acr_name   = "vsedhracrbasicvm001" # Globally unique, 5-50 lowercase alphanumeric chars
-acr_sku    = "Basic"
 
 # ------------------------------------------------------------------------------
 # Monthly Budget Guardrail (€45)
