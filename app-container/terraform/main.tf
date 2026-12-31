@@ -187,6 +187,14 @@ resource "azurerm_container_app" "this" {
     value = var.admin_password_hash
   }
 
+  dynamic "secret" {
+    for_each = var.extra_app_secrets
+    content {
+      name  = lower(replace(secret.key, "_", "-"))
+      value = secret.value
+    }
+  }
+
   template {
     min_replicas               = var.container_app_min_replicas
     max_replicas               = var.container_app_max_replicas
@@ -198,7 +206,7 @@ resource "azurerm_container_app" "this" {
     }
 
     container {
-      name   = local.container_name
+      name   = var.container_name
       image  = local.app_initial_image
       cpu    = var.container_cpu
       memory = var.container_memory
@@ -240,7 +248,23 @@ resource "azurerm_container_app" "this" {
 
       env {
         name  = "STATIC_DIR"
-        value = local.app_static_directory
+        value = var.app_static_directory
+      }
+
+      dynamic "env" {
+        for_each = var.extra_app_settings
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = var.extra_app_secrets
+        content {
+          name        = env.key
+          secret_name = lower(replace(env.key, "_", "-"))
+        }
       }
     }
   }

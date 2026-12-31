@@ -1,14 +1,20 @@
-# Copy to terraform.tfvars (ignored by git) and fill in your values.
-
+# Copy to terraform/terraform.tfvars (ignored by git) and fill in your values.
+# Resource Group and Storage Account names are derived from name_prefix and name_component in locals.tf.
 subscription_id = "00000000-0000-0000-0000-000000000000"
 location        = "germanywestcentral"
-environment     = "Personal"
-owner           = "dominik.hoehr"
 
-resource_group_name  = "VSEDHRRGTFS001"
-storage_account_name = "vsedhrstatfs001" # Globally unique, 3-24 lowercase alphanumeric chars
+environment    = "Personal"
+owner          = "your.name"
+name_prefix    = "MYORG"
+name_component = "TFS"
 
-# Add one container name per Terraform project in this repository
+# Optional overrides (storage_account_name must be globally unique, 3-24 lowercase alphanumeric chars):
+# resource_group_name  = null
+# storage_account_name = null
+
+# Add one private container name per Terraform stack in this repository
 project_containers = [
-  "vsedhrcntfoundation001"
+  "myorgcntfdn001",
+  "myorgcntbasicvm001",
+  "myorgcntapp001",
 ]

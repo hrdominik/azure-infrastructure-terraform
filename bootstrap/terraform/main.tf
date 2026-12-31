@@ -5,7 +5,7 @@ data "azurerm_client_config" "current" {}
 # ------------------------------------------------------------------------------
 
 resource "azurerm_resource_group" "this" {
-  name     = var.resource_group_name
+  name     = local.resource_group_name
   location = var.location
   tags     = merge(local.common_tags, { "Component" = "Core" })
 }
@@ -15,7 +15,7 @@ resource "azurerm_resource_group" "this" {
 # ------------------------------------------------------------------------------
 
 resource "azurerm_storage_account" "this" {
-  name                             = var.storage_account_name
+  name                             = local.storage_account_name
   resource_group_name              = azurerm_resource_group.this.name
   location                         = azurerm_resource_group.this.location
   account_tier                     = "Standard"
@@ -44,7 +44,7 @@ resource "azurerm_storage_account" "this" {
 }
 
 # resource "azurerm_management_lock" "state_storage" {
-#   name       = "VSEDHRLCKTFS001"
+#   name       = "${local.name_prefix}LCK${local.name_component}001"
 #   scope      = azurerm_storage_account.this.id
 #   lock_level = "CanNotDelete"
 #   notes      = "Protect the Terraform state Storage Account from accidental deletion."

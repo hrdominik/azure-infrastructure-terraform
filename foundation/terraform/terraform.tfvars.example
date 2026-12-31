@@ -1,18 +1,19 @@
-# Copy to terraform/terraform.tfvars and set subscription ID and alert email.
-# Resource names are derived from name_component in locals.tf; set optional overrides only when needed.
+# Copy to terraform/terraform.tfvars and set subscription ID, budget start date and alert email.
+# Resource names are derived from name_prefix and name_component in locals.tf; set optional overrides only when needed.
 subscription_id = "00000000-0000-0000-0000-000000000000"
-location        = "northeurope"
+location        = "germanywestcentral"
 
 environment    = "Personal"
-owner          = "dominik.hoehr"
+owner          = "your.name"
+name_prefix    = "MYORG"
 name_component = "FDN"
 
-# Optional overrides (null derives names from name_component in locals.tf):
+# Optional overrides (null derives names from name_prefix/name_component in locals.tf):
 # resource_group_name = null
 # acr_name            = null
 # service_name        = null
 # workload_function   = "Shared Container Registry"
 
 budget_amount              = 10
-budget_start_date          = "2026-12-01T00:00:00Z"
+budget_start_date          = "2026-12-01T00:00:00Z" # First day of current/next month (UTC)
 budget_notification_emails = ["you@example.com"]

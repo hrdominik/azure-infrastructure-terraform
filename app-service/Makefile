@@ -12,18 +12,18 @@ TFVARS_FILE    ?= terraform.tfvars
 PLAN_FILE      ?= $(WORKSPACE_NAME).tfplan
 
 # Azure Remote State (erstellt ueber ../bootstrap)
-STATE_RG_NAME         ?= VSEDHRRGTFS001
+STATE_RG_NAME         ?= MYORGRGTFS001
 STATE_STORAGE_ACCOUNT ?=
-STATE_CONTAINER_NAME  ?= vsedhrcntapps001
+STATE_CONTAINER_NAME  ?= myorgcntapps001
 STATE_KEY             ?= $(WORKSPACE_NAME).tfstate
 USE_AZUREAD_AUTH      ?= true
 
 # Foundation Remote State, aus dem die ACR-Referenz gelesen wird
-FOUNDATION_STATE_CONTAINER_NAME ?= vsedhrcntfdn001
+FOUNDATION_STATE_CONTAINER_NAME ?= myorgcntfdn001
 FOUNDATION_STATE_KEY             ?= foundation.tfstate
 
 # Container Image und Build-Kontext
-IMAGE_NAME     ?= ctt-collaboration
+IMAGE_NAME     ?= app
 IMAGE_TAG      ?= replace-with-version-tag
 APP_SOURCE_DIR ?= ../../app-repo
 APP_PLATFORM   ?= linux/amd64

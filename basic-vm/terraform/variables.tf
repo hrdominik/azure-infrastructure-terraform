@@ -8,7 +8,7 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for all resources (e.g. germanywestcentral, northeurope)."
+  description = "Azure region for all resources. Defaults to germanywestcentral (typical non-DB region on Visual Studio Enterprise subscriptions)."
   type        = string
   default     = "germanywestcentral"
 
@@ -27,7 +27,7 @@ variable "environment" {
 variable "owner" {
   description = "Technical and operational owner tag value."
   type        = string
-  default     = "dominik.hoehr"
+  default     = "owner"
 }
 
 variable "workload_function" {
@@ -48,6 +48,17 @@ variable "extra_tags" {
   default     = {}
 }
 
+variable "name_prefix" {
+  description = "Short subscription/organization prefix used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "MYORG"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
 variable "name_component" {
   description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
   type        = string
@@ -60,7 +71,7 @@ variable "name_component" {
 }
 
 variable "resource_group_name" {
-  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  description = "Optional Resource Group name override; null derives <name_prefix>RG<name_component>001."
   type        = string
   default     = null
 }
@@ -78,7 +89,7 @@ variable "enable_acr" {
 variable "foundation_state_resource_group_name" {
   description = "Resource Group containing the Terraform state Storage Account."
   type        = string
-  default     = "VSEDHRRGTFS001"
+  default     = "MYORGRGTFS001"
 }
 
 variable "foundation_state_storage_account_name" {
@@ -90,7 +101,7 @@ variable "foundation_state_storage_account_name" {
 variable "foundation_state_container_name" {
   description = "Blob container containing the foundation Terraform state."
   type        = string
-  default     = "vsedhrcntfdn001"
+  default     = "myorgcntfdn001"
 }
 
 variable "foundation_state_key" {
@@ -177,8 +188,12 @@ variable "app_direct_allowed_source_prefixes" {
 # Virtual Machine
 # ------------------------------------------------------------------------------
 
+# Note: Visual Studio Enterprise subscriptions frequently restrict B-series SKUs
+# (NotAvailableForSubscription / zero quota) in regions like germanywestcentral.
+# Check available SKUs via `az vm list-skus --location <region> --resource-type virtualMachines`
+# and switch vm_size (e.g. Standard_D2als_v7) in terraform.tfvars if needed.
 variable "vm_size" {
-  description = "Azure VM size (e.g. Standard_B1ms, Standard_D2als_v7)."
+  description = "Azure VM size. Standard_B1ms is cheapest when permitted; on Visual Studio Enterprise subscriptions B-series may be restricted (use e.g. Standard_D2als_v7)."
   type        = string
   default     = "Standard_B1ms"
 }
@@ -290,13 +305,13 @@ variable "budget_time_grain" {
 }
 
 variable "budget_start_date" {
-  description = "First day of the month for the budget period in RFC3339 format (e.g. 2026-12-01T00:00:00Z)."
+  description = "First day of the current or a future month for the budget period in UTC (YYYY-MM-01T00:00:00Z). Required when enable_budget is true."
   type        = string
-  default     = "2026-12-01T00:00:00Z"
+  default     = null
 
   validation {
-    condition     = can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
-    error_message = "budget_start_date must be the first day of a month in format YYYY-MM-01T00:00:00Z."
+    condition     = var.budget_start_date == null ? true : can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
+    error_message = "budget_start_date must be null or the first day of a month in format YYYY-MM-01T00:00:00Z."
   }
 }
 

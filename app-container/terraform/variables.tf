@@ -3,14 +3,17 @@ variable "subscription_id" {
   type        = string
 }
 
+# Note: Visual Studio Enterprise subscriptions frequently restrict PostgreSQL Flexible Server
+# B_Standard_B1ms and Container Apps availability to specific regions such as northeurope.
+# Adjust or remove this validation if your subscription permits other regions.
 variable "location" {
-  description = "Azure region for the VNet, Container Apps and PostgreSQL."
+  description = "Azure region for the VNet, Container Apps and PostgreSQL. Pinned to northeurope due to typical Visual Studio Enterprise subscription SKU/quota locks."
   type        = string
   default     = "northeurope"
 
   validation {
     condition     = lower(var.location) == "northeurope"
-    error_message = "This stack is pinned to North Europe for B1ms availability."
+    error_message = "This stack is pinned to northeurope for typical Visual Studio Enterprise subscription B1ms/ACA availability. Adjust this validation if your subscription permits other regions."
   }
 }
 
@@ -23,13 +26,36 @@ variable "environment" {
 variable "owner" {
   description = "Technical and operational owner tag."
   type        = string
-  default     = "dominik.hoehr"
+  default     = "owner"
+}
+
+variable "workload_function" {
+  description = "Function tag describing the purpose of the application."
+  type        = string
+  default     = "Web Application"
+}
+
+variable "service_name" {
+  description = "Optional Service tag override; null defaults to \"app-container\"."
+  type        = string
+  default     = null
 }
 
 variable "extra_tags" {
   description = "Additional resource tags."
   type        = map(string)
   default     = {}
+}
+
+variable "name_prefix" {
+  description = "Short subscription/organization prefix used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "MYORG"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
 }
 
 variable "name_component" {
@@ -43,19 +69,8 @@ variable "name_component" {
   }
 }
 
-variable "name_prefix" {
-  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
-  type        = string
-  default     = "APP"
-
-  validation {
-    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
-    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
-  }
-}
-
 variable "resource_group_name" {
-  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  description = "Optional Resource Group name override; null derives <name_prefix>RG<name_component>001."
   type        = string
   default     = null
 }
@@ -103,7 +118,7 @@ variable "db_subnet_address_prefixes" {
 }
 
 variable "postgresql_server_name" {
-  description = "Optional globally unique PostgreSQL server name override; null derives lowercase VSEDHRPSQL<name_component>001."
+  description = "Optional globally unique PostgreSQL server name override; null derives lowercase <name_prefix>psql<name_component>001."
   type        = string
   default     = null
 
@@ -114,7 +129,7 @@ variable "postgresql_server_name" {
 }
 
 variable "postgresql_private_dns_zone_name" {
-  description = "Optional Private DNS zone override for PostgreSQL; null derives vsedhr<name_component>.private.postgres.database.azure.com. Keep unchanged on existing deployments to avoid replacing PostgreSQL."
+  description = "Optional Private DNS zone override for PostgreSQL; null derives <name_prefix><name_component>.private.postgres.database.azure.com. Keep unchanged on existing deployments to avoid replacing PostgreSQL."
   type        = string
   default     = null
 
@@ -125,9 +140,9 @@ variable "postgresql_private_dns_zone_name" {
 }
 
 variable "postgresql_administrator_login" {
-  description = "PostgreSQL server administrator login used by the current application connection."
+  description = "PostgreSQL server administrator login used by the application connection."
   type        = string
-  default     = "cttadmin"
+  default     = "pgadmin"
 
   validation {
     condition     = can(regex("^[a-zA-Z][a-zA-Z0-9_]{2,62}$", var.postgresql_administrator_login))
@@ -138,7 +153,7 @@ variable "postgresql_administrator_login" {
 variable "database_name" {
   description = "Application database name."
   type        = string
-  default     = "ctt_collab"
+  default     = "appdb"
 }
 
 variable "postgresql_version" {
@@ -220,6 +235,12 @@ variable "admin_password_hash" {
   }
 }
 
+variable "container_name" {
+  description = "Container name inside the Container App template."
+  type        = string
+  default     = "app"
+}
+
 variable "container_cpu" {
   description = "Minimum Consumption replica CPU allocation."
   type        = number
@@ -294,6 +315,25 @@ variable "app_rate_limit_window_seconds" {
   default     = 60
 }
 
+variable "app_static_directory" {
+  description = "Path to bundled frontend assets inside the application container."
+  type        = string
+  default     = "/app/static"
+}
+
+variable "extra_app_settings" {
+  description = "Additional non-sensitive environment variables passed to the container."
+  type        = map(string)
+  default     = {}
+}
+
+variable "extra_app_secrets" {
+  description = "Additional sensitive environment variables stored as Container Apps secrets and exposed to the container."
+  type        = map(string)
+  sensitive   = true
+  default     = {}
+}
+
 variable "budget_amount" {
   description = "Combined budget for the app/DB and managed infrastructure Resource Groups in the subscription billing currency. Notifications only; no spending cap."
   type        = number
@@ -312,9 +352,13 @@ variable "budget_time_grain" {
 }
 
 variable "budget_start_date" {
-  description = "Budget start date, first day of a month in UTC."
+  description = "Budget start date, first day of the current or a future month in UTC (YYYY-MM-01T00:00:00Z)."
   type        = string
-  default     = "2026-12-01T00:00:00Z"
+
+  validation {
+    condition     = can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
+    error_message = "budget_start_date must be the first day of a month in format YYYY-MM-01T00:00:00Z."
+  }
 }
 
 variable "budget_notification_emails" {
@@ -342,13 +386,13 @@ variable "state_storage_account_name" {
 variable "state_resource_group_name" {
   description = "Resource Group containing the Terraform state Storage Account."
   type        = string
-  default     = "VSEDHRRGTFS001"
+  default     = "MYORGRGTFS001"
 }
 
 variable "foundation_state_container_name" {
   description = "Blob container holding the foundation Terraform state."
   type        = string
-  default     = "vsedhrcntfdn001"
+  default     = "myorgcntfdn001"
 }
 
 variable "foundation_state_key" {

@@ -11,19 +11,19 @@ WORKING_DIR    ?= terraform
 TFVARS_FILE    ?= terraform.tfvars
 PLAN_FILE      ?= $(WORKSPACE_NAME).tfplan
 APP_SOURCE_DIR ?= app
-APP_DIR        ?= /opt/apps/ctt-collaboration
+APP_DIR        ?= /opt/apps/app
 
 # Azure Remote State (erstellt über ../bootstrap)
-STATE_RG_NAME         ?= VSEDHRRGTFS001
+STATE_RG_NAME         ?= MYORGRGTFS001
 STATE_STORAGE_ACCOUNT ?=
-STATE_CONTAINER_NAME  ?= vsedhrcntbasicvm001
+STATE_CONTAINER_NAME  ?= myorgcntbasicvm001
 STATE_KEY             ?= $(WORKSPACE_NAME).tfstate
 USE_AZUREAD_AUTH      ?= true
 
 # Shared ACR from the foundation Terraform state
 FOUNDATION_STATE_RG_NAME         ?= $(STATE_RG_NAME)
 FOUNDATION_STATE_STORAGE_ACCOUNT ?= $(STATE_STORAGE_ACCOUNT)
-FOUNDATION_STATE_CONTAINER_NAME  ?= vsedhrcntfdn001
+FOUNDATION_STATE_CONTAINER_NAME  ?= myorgcntfdn001
 FOUNDATION_STATE_KEY             ?= foundation.tfstate
 
 BACKEND_CONFIG := -backend-config="resource_group_name=$(STATE_RG_NAME)" \

@@ -1,37 +1,45 @@
-# Copy to terraform/terraform.tfvars. Set subscription ID, secrets, alert email and image tag.
-# Resource names are derived from name_component in locals.tf; set optional overrides only when needed.
+# Copy to terraform/terraform.tfvars. Set subscription ID, secrets, image tag, budget start date and alert email.
+# Resource names are derived from name_prefix and name_component in locals.tf; set optional overrides only when needed.
 subscription_id = "00000000-0000-0000-0000-000000000000"
-location        = "northeurope"
-# Match location (or omit/null) for single-region without peering; set a different region for Global VNet Peering.
-app_location = "northeurope"
+location        = "northeurope"        # DB region (typical Visual Studio Enterprise B1ms region lock)
+app_location    = "germanywestcentral" # App Service region (set equal to location to skip Global VNet Peering)
 
 environment    = "Personal"
-owner          = "dominik.hoehr"
+owner          = "your.name"
+name_prefix    = "MYORG"
 name_component = "APPSERV"
 
-# Optional overrides (null derives names from name_component in locals.tf):
+# Optional overrides (null derives names/tags from locals.tf and variables.tf):
 # resource_group_name              = null
 # app_service_name                 = null
 # postgresql_server_name           = null
 # postgresql_private_dns_zone_name = null
+# workload_function                = "Web Application"
+# service_name                     = null
+# app_port                         = 8000
+# app_health_check_path            = "/api/v1/health"
 
 app_service_sku_name = "B1"
 
-database_name                  = "ctt_collab"
-postgresql_administrator_login = "cttadmin"
+database_name                  = "appdb"
+postgresql_administrator_login = "pgadmin"
 app_secret_key                 = "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS"
 admin_password_hash            = "REPLACE_WITH_ARGON2ID_HASH"
 
-# Existing immutable image tag in Foundation ACR (latest and placeholders are rejected).
-container_image_repository = "ctt-collaboration"
+# Existing image tag in Foundation ACR.
+container_image_repository = "app"
 container_image_tag        = "replace-with-version-tag"
 
-vnet_address_space                  = ["10.41.0.0/24"]
+# Optional extra container app settings / secrets:
+# extra_app_settings = {}
+# extra_app_secrets  = {}
+
+# Primary VNet (DB in location) and separate App VNet (when app_location != location; must not overlap).
+vnet_address_space                  = ["10.40.0.0/24"]
+db_subnet_address_prefixes          = ["10.40.0.32/28"]
+app_vnet_address_space              = ["10.41.0.0/24"]
 app_service_subnet_address_prefixes = ["10.41.0.0/26"]
-db_subnet_address_prefixes          = ["10.41.0.64/28"]
-# Only used when app_location differs from location (must not overlap with vnet_address_space):
-# app_vnet_address_space = ["10.42.0.0/24"]
 
 budget_amount              = 60
-budget_start_date          = "2026-12-01T00:00:00Z"
+budget_start_date          = "2026-12-01T00:00:00Z" # First day of current/next month (UTC)
 budget_notification_emails = ["you@example.com"]

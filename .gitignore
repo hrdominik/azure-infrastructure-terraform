@@ -19,8 +19,9 @@ terraform.rc
 tfplan
 *.tfplan
 
-# Secrets / local env
+# Secrets / local env / backups
 .env
 .env.backend
 *.pem
 *.key
+backups/

@@ -1,28 +1,35 @@
-# Copy to terraform/terraform.tfvars. Set subscription ID, secrets and alert email.
-# Resource names are derived from name_component in locals.tf; set optional overrides only when needed.
+# Copy to terraform/terraform.tfvars. Set subscription ID, secrets, budget start date and alert email.
+# Resource names are derived from name_prefix and name_component in locals.tf; set optional overrides only when needed.
 subscription_id = "00000000-0000-0000-0000-000000000000"
-location        = "northeurope"
+location        = "northeurope" # Pinned for typical Visual Studio Enterprise subscription B1ms/ACA availability
 
 environment    = "Personal"
-owner          = "dominik.hoehr"
+owner          = "your.name"
+name_prefix    = "MYORG"
 name_component = "APP"
-name_prefix    = "VSEDHR"
 
-# Optional overrides (null derives names from name_component in locals.tf):
+# Optional overrides (null derives names/tags from locals.tf and variables.tf):
 # resource_group_name                = null
 # infrastructure_resource_group_name = null
 # postgresql_server_name             = null
 # postgresql_private_dns_zone_name   = null
+# workload_function                  = "Web Application"
+# service_name                       = null
+# container_name                     = "app"
 
-database_name                  = "ctt_collab"
-postgresql_administrator_login = "cttadmin"
+database_name                  = "appdb"
+postgresql_administrator_login = "pgadmin"
 app_secret_key                 = "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS"
 admin_password_hash            = "REPLACE_WITH_ARGON2ID_HASH"
+
+# Optional extra container environment variables / secrets:
+# extra_app_settings = {}
+# extra_app_secrets  = {}
 
 vnet_address_space          = ["10.40.0.0/24"]
 aca_subnet_address_prefixes = ["10.40.0.0/27"]
 db_subnet_address_prefixes  = ["10.40.0.32/28"]
 
 budget_amount              = 60
-budget_start_date          = "2026-12-01T00:00:00Z"
+budget_start_date          = "2026-12-01T00:00:00Z" # First day of current/next month (UTC)
 budget_notification_emails = ["you@example.com"]

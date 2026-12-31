@@ -1,5 +1,5 @@
 # ------------------------------------------------------------------------------
-# General / Subscription / Tagging
+# General / Subscription / Naming / Tagging
 # ------------------------------------------------------------------------------
 
 variable "subscription_id" {
@@ -8,9 +8,14 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for the state Resource Group and Storage Account."
+  description = "Azure region for the state Resource Group and Storage Account. Defaults to germanywestcentral (typical non-DB region on Visual Studio Enterprise subscriptions)."
   type        = string
   default     = "germanywestcentral"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
+    error_message = "location must be a valid Azure region short name (for example germanywestcentral or northeurope)."
+  }
 }
 
 variable "environment" {
@@ -22,7 +27,19 @@ variable "environment" {
 variable "owner" {
   description = "Technical and operational owner tag value."
   type        = string
-  default     = "dominik.hoehr"
+  default     = "owner"
+}
+
+variable "workload_function" {
+  description = "Function tag describing the purpose of this stack."
+  type        = string
+  default     = "Platform / IaC"
+}
+
+variable "service_name" {
+  description = "Optional Service tag override; null defaults to \"Terraform Remote State\"."
+  type        = string
+  default     = null
 }
 
 variable "extra_tags" {
@@ -31,23 +48,46 @@ variable "extra_tags" {
   default     = {}
 }
 
+variable "name_prefix" {
+  description = "Short subscription/organization prefix used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "MYORG"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
+variable "name_component" {
+  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "TFS"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_component)) && length(replace(var.name_component, "-", "")) >= 2 && length(replace(var.name_component, "-", "")) <= 12
+    error_message = "name_component must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
 # ------------------------------------------------------------------------------
 # State Storage Account & Project Containers
 # ------------------------------------------------------------------------------
 
 variable "resource_group_name" {
-  description = "Resource Group name for the Terraform remote state storage."
+  description = "Optional Resource Group name override; null derives <name_prefix>RG<name_component>001."
   type        = string
-  default     = "VSEDHRRGTFS001"
+  default     = null
 }
 
 variable "storage_account_name" {
-  description = "Globally unique Storage Account name (3-24 lowercase alphanumeric characters, no hyphens)."
+  description = "Optional globally unique Storage Account name override (3-24 lowercase alphanumeric characters); null derives lowercase <name_prefix>sta<name_component>001."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-z0-9]{3,24}$", var.storage_account_name))
-    error_message = "storage_account_name must be 3-24 lowercase alphanumeric characters (no hyphens or special characters)."
+    condition     = var.storage_account_name == null ? true : can(regex("^[a-z0-9]{3,24}$", var.storage_account_name))
+    error_message = "storage_account_name must be null or 3-24 lowercase alphanumeric characters (no hyphens or special characters)."
   }
 }
 

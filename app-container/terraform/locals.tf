@@ -14,7 +14,7 @@ locals {
   )
   private_dns_zone_name = coalesce(
     var.postgresql_private_dns_zone_name,
-    "${local.name_prefix}${lower(local.name_component)}.private.postgres.database.azure.com"
+    "${lower(local.name_prefix)}${lower(local.name_component)}.private.postgres.database.azure.com"
   )
   private_dns_zone_link_name = "${local.name_prefix}PDNSLNK${local.name_component}001"
   budget_name                = "${local.name_prefix}BUD${local.name_component}001"
@@ -51,14 +51,12 @@ locals {
     transport                  = "auto"
   }
 
-  # Internal Container Apps identifiers and fixed app settings
+  # Internal Container Apps identifiers and fixed security setting
   http_scale_rule_name            = "http"
-  container_name                  = "ctt-collaboration"
   database_url_secret_name        = "database-url"
   app_secret_key_secret_name      = "app-secret-key"
   admin_password_hash_secret_name = "admin-password-hash"
   app_cookie_secure               = true
-  app_static_directory            = "/app/static"
 
   database_url = "postgresql+asyncpg://${var.postgresql_administrator_login}:${urlencode(random_password.database.result)}@${azurerm_postgresql_flexible_server.this.fqdn}:5432/${var.database_name}?ssl=require"
 }

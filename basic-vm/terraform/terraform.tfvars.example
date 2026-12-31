@@ -1,13 +1,14 @@
 # Copy to terraform/terraform.tfvars and fill in your deployment values.
-# Resource names are derived from name_component in locals.tf; adjust variables below to reuse this stack for any VM workload.
+# Resource names are derived from name_prefix and name_component in locals.tf; adjust variables below to reuse this stack for any VM workload.
 subscription_id = "00000000-0000-0000-0000-000000000000"
 location        = "germanywestcentral"
 
 environment    = "Personal"
-owner          = "dominik.hoehr"
+owner          = "your.name"
+name_prefix    = "MYORG"
 name_component = "BASICVM"
 
-# Optional overrides (null derives defaults from name_component / variables.tf):
+# Optional overrides (null derives defaults from name_prefix/name_component/variables.tf):
 # resource_group_name = null
 # workload_function   = "Web Hosting"
 # service_name        = null
@@ -19,12 +20,13 @@ name_component = "BASICVM"
 ssh_allowed_source_prefixes = ["203.0.113.10/32"]
 
 # Optional Azure DNS label: <label>.<location>.cloudapp.azure.com
-# public_ip_domain_name_label = "vsedhrdnsbasicvm001"
+# public_ip_domain_name_label = "myorgdnsbasicvm001"
 
+# Note: Visual Studio Enterprise subscriptions often restrict B-series VMs; switch e.g. to Standard_D2als_v7 if blocked.
 vm_size        = "Standard_B1ms"
 admin_username = "azureuser"
 ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... replace-with-your-public-key"
 
 budget_amount              = 45
-budget_start_date          = "2026-12-01T00:00:00Z"
+budget_start_date          = "2026-12-01T00:00:00Z" # First day of current/next month (UTC)
 budget_notification_emails = ["you@example.com"]

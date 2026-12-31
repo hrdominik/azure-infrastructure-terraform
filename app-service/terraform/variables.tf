@@ -3,21 +3,27 @@ variable "subscription_id" {
   type        = string
 }
 
+# Note: Visual Studio Enterprise subscriptions frequently restrict PostgreSQL Flexible Server
+# B_Standard_B1ms availability to specific regions such as northeurope.
+# Adjust or remove this validation if your subscription permits other regions.
 variable "location" {
-  description = "Azure region for the Resource Group, DB VNet, PostgreSQL and Managed Identity."
+  description = "Azure region for the Resource Group, DB VNet, PostgreSQL and Managed Identity. Pinned to northeurope due to typical Visual Studio Enterprise subscription B1ms locks."
   type        = string
   default     = "northeurope"
 
   validation {
-    condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
-    error_message = "location must be a valid Azure region short name (for example northeurope or germanywestcentral)."
+    condition     = lower(var.location) == "northeurope"
+    error_message = "This stack pins the DB region to northeurope for typical Visual Studio Enterprise subscription B1ms availability. Adjust this validation if your subscription permits other regions."
   }
 }
 
+# Note: Visual Studio Enterprise subscriptions often restrict App Service Basic (B1) quota
+# in northeurope while permitting it in regions like germanywestcentral.
+# Set app_location equal to location (or null) on subscriptions without that split to avoid Global VNet Peering.
 variable "app_location" {
-  description = "Optional Azure region for the App Service plan and Web App. Null or matching location reuses the DB VNet without peering; a different region creates a separate App VNet with Global VNet Peering."
+  description = "Azure region for the App Service plan and Web App. Defaults to germanywestcentral (typical Visual Studio Enterprise B1 quota split). Set equal to location (or null) to reuse the DB VNet without peering."
   type        = string
-  default     = null
+  default     = "germanywestcentral"
 
   validation {
     condition     = var.app_location == null ? true : can(regex("^[a-z0-9]+$", lower(var.app_location)))
@@ -34,13 +40,36 @@ variable "environment" {
 variable "owner" {
   description = "Technical and operational owner tag."
   type        = string
-  default     = "dominik.hoehr"
+  default     = "owner"
+}
+
+variable "workload_function" {
+  description = "Function tag describing the purpose of the application."
+  type        = string
+  default     = "Web Application"
+}
+
+variable "service_name" {
+  description = "Optional Service tag override; null defaults to \"app-service\"."
+  type        = string
+  default     = null
 }
 
 variable "extra_tags" {
   description = "Additional resource tags."
   type        = map(string)
   default     = {}
+}
+
+variable "name_prefix" {
+  description = "Short subscription/organization prefix used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "MYORG"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
 }
 
 variable "name_component" {
@@ -55,7 +84,7 @@ variable "name_component" {
 }
 
 variable "resource_group_name" {
-  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  description = "Optional Resource Group name override; null derives <name_prefix>RG<name_component>001."
   type        = string
   default     = null
 }
@@ -63,7 +92,7 @@ variable "resource_group_name" {
 variable "vnet_address_space" {
   description = "Address space for the primary VNet (holds PostgreSQL, and also the App Service subnet when app_location matches location)."
   type        = list(string)
-  default     = ["10.41.0.0/24"]
+  default     = ["10.40.0.0/24"]
 }
 
 variable "app_vnet_address_space" {
@@ -86,7 +115,7 @@ variable "app_service_subnet_address_prefixes" {
 variable "db_subnet_address_prefixes" {
   description = "Dedicated PostgreSQL delegated subnet; minimum supported size is /28."
   type        = list(string)
-  default     = ["10.41.0.64/28"]
+  default     = ["10.40.0.32/28"]
 
   validation {
     condition     = length(var.db_subnet_address_prefixes) == 1
@@ -95,7 +124,7 @@ variable "db_subnet_address_prefixes" {
 }
 
 variable "postgresql_server_name" {
-  description = "Optional globally unique PostgreSQL server name override; null derives lowercase VSEDHRPSQL<name_component>001."
+  description = "Optional globally unique PostgreSQL server name override; null derives lowercase <name_prefix>psql<name_component>001."
   type        = string
   default     = null
 
@@ -106,7 +135,7 @@ variable "postgresql_server_name" {
 }
 
 variable "postgresql_private_dns_zone_name" {
-  description = "Optional Private DNS zone override for PostgreSQL; null derives vsedhr<name_component>.private.postgres.database.azure.com. Keep unchanged on existing deployments to avoid replacing PostgreSQL."
+  description = "Optional Private DNS zone override for PostgreSQL; null derives <name_prefix><name_component>.private.postgres.database.azure.com. Keep unchanged on existing deployments to avoid replacing PostgreSQL."
   type        = string
   default     = null
 
@@ -117,9 +146,9 @@ variable "postgresql_private_dns_zone_name" {
 }
 
 variable "postgresql_administrator_login" {
-  description = "PostgreSQL server administrator login used by the current application connection."
+  description = "PostgreSQL server administrator login used by the application connection."
   type        = string
-  default     = "cttadmin"
+  default     = "pgadmin"
 
   validation {
     condition     = can(regex("^[a-zA-Z][a-zA-Z0-9_]{2,62}$", var.postgresql_administrator_login))
@@ -130,7 +159,7 @@ variable "postgresql_administrator_login" {
 variable "database_name" {
   description = "Application database name."
   type        = string
-  default     = "ctt_collab"
+  default     = "appdb"
 }
 
 variable "postgresql_version" {
@@ -230,8 +259,44 @@ variable "app_rate_limit_window_seconds" {
   default     = 60
 }
 
+variable "app_port" {
+  description = "Listening port inside the application container (mapped to WEBSITES_PORT)."
+  type        = number
+  default     = 8000
+
+  validation {
+    condition     = var.app_port >= 1 && var.app_port <= 65535
+    error_message = "app_port must be between 1 and 65535."
+  }
+}
+
+variable "app_health_check_path" {
+  description = "HTTP path probed by App Service health check and container warmup."
+  type        = string
+  default     = "/api/v1/health"
+}
+
+variable "app_static_directory" {
+  description = "Path to bundled frontend assets inside the application container."
+  type        = string
+  default     = "/app/static"
+}
+
+variable "extra_app_settings" {
+  description = "Additional non-sensitive app settings merged into the Web App configuration."
+  type        = map(string)
+  default     = {}
+}
+
+variable "extra_app_secrets" {
+  description = "Additional sensitive app settings merged into the Web App configuration."
+  type        = map(string)
+  sensitive   = true
+  default     = {}
+}
+
 variable "app_service_name" {
-  description = "Optional globally unique Web App name override; null derives lowercase VSEDHRWEB<name_component>001."
+  description = "Optional globally unique Web App name override; null derives lowercase <name_prefix>web<name_component>001."
   type        = string
   default     = null
 
@@ -248,14 +313,14 @@ variable "app_service_sku_name" {
 
   validation {
     condition     = contains(["B1", "B2", "B3", "S1", "S2", "S3"], var.app_service_sku_name)
-    error_message = "Choose a supported Basic, Standard or Premium Linux App Service SKU."
+    error_message = "Choose a supported Basic or Standard Linux App Service SKU."
   }
 }
 
 variable "container_image_repository" {
   description = "Existing image repository in the shared Foundation ACR, without registry hostname or tag."
   type        = string
-  default     = "ctt-collaboration"
+  default     = "app"
 
   validation {
     condition     = can(regex("^[a-z0-9]+([._/-][a-z0-9]+)*$", var.container_image_repository))
@@ -291,9 +356,13 @@ variable "budget_time_grain" {
 }
 
 variable "budget_start_date" {
-  description = "Budget start date, first day of a month in UTC."
+  description = "Budget start date, first day of the current or a future month in UTC (YYYY-MM-01T00:00:00Z)."
   type        = string
-  default     = "2026-12-01T00:00:00Z"
+
+  validation {
+    condition     = can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
+    error_message = "budget_start_date must be the first day of a month in format YYYY-MM-01T00:00:00Z."
+  }
 }
 
 variable "budget_notification_emails" {
@@ -321,13 +390,13 @@ variable "state_storage_account_name" {
 variable "state_resource_group_name" {
   description = "Resource Group containing the Terraform state Storage Account."
   type        = string
-  default     = "VSEDHRRGTFS001"
+  default     = "MYORGRGTFS001"
 }
 
 variable "foundation_state_container_name" {
   description = "Blob container holding the foundation Terraform state."
   type        = string
-  default     = "vsedhrcntfdn001"
+  default     = "myorgcntfdn001"
 }
 
 variable "foundation_state_key" {

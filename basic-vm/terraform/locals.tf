@@ -1,22 +1,23 @@
 locals {
   # Derived resource names and fixed platform constants belong here;
   # deployment inputs and optional overrides belong in variables.tf.
+  name_prefix    = upper(replace(var.name_prefix, "-", ""))
   name_component = upper(replace(var.name_component, "-", ""))
 
-  resource_group_name = coalesce(var.resource_group_name, "VSEDHRRG${local.name_component}001")
-  vnet_name           = "VSEDHRVNET${local.name_component}001"
-  subnet_name         = "VSEDHRSNET${local.name_component}001"
-  nsg_name            = "VSEDHRNSG${local.name_component}001"
-  nsg_rule_ssh_name   = "VSEDHRNSR${local.name_component}SSH001"
-  nsg_rule_http_name  = "VSEDHRNSR${local.name_component}HTTP001"
-  nsg_rule_https_name = "VSEDHRNSR${local.name_component}HTTPS001"
-  nsg_rule_app_name   = "VSEDHRNSR${local.name_component}APP001"
-  public_ip_name      = "VSEDHRPIP${local.name_component}001"
-  nic_name            = "VSEDHRNIC${local.name_component}001"
-  nic_ip_config_name  = "VSEDHRIPC${local.name_component}001"
-  vm_name             = "VSEDHRVM${local.name_component}001"
-  os_disk_name        = "VSEDHRDSK${local.name_component}OS001"
-  budget_name         = "VSEDHRBUD${local.name_component}001"
+  resource_group_name = coalesce(var.resource_group_name, "${local.name_prefix}RG${local.name_component}001")
+  vnet_name           = "${local.name_prefix}VNET${local.name_component}001"
+  subnet_name         = "${local.name_prefix}SNET${local.name_component}001"
+  nsg_name            = "${local.name_prefix}NSG${local.name_component}001"
+  nsg_rule_ssh_name   = "${local.name_prefix}NSR${local.name_component}SSH001"
+  nsg_rule_http_name  = "${local.name_prefix}NSR${local.name_component}HTTP001"
+  nsg_rule_https_name = "${local.name_prefix}NSR${local.name_component}HTTPS001"
+  nsg_rule_app_name   = "${local.name_prefix}NSR${local.name_component}APP001"
+  public_ip_name      = "${local.name_prefix}PIP${local.name_component}001"
+  nic_name            = "${local.name_prefix}NIC${local.name_component}001"
+  nic_ip_config_name  = "${local.name_prefix}IPC${local.name_component}001"
+  vm_name             = "${local.name_prefix}VM${local.name_component}001"
+  os_disk_name        = "${local.name_prefix}DSK${local.name_component}OS001"
+  budget_name         = "${local.name_prefix}BUD${local.name_component}001"
 
   # Fixed Azure platform constants (Basic Public IP SKU is retired; Standard requires Static)
   public_ip_sku               = "Standard"

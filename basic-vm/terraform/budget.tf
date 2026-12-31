@@ -35,6 +35,11 @@ resource "azurerm_consumption_budget_resource_group" "this" {
 
   lifecycle {
     precondition {
+      condition     = var.budget_start_date != null
+      error_message = "Set budget_start_date (YYYY-MM-01T00:00:00Z) when enable_budget is true."
+    }
+
+    precondition {
       condition     = length(var.budget_notification_emails) > 0
       error_message = "Provide at least one email address in budget_notification_emails when enable_budget is true."
     }

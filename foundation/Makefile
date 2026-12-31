@@ -13,9 +13,9 @@ TFVARS_FILE    ?= terraform.tfvars
 PLAN_FILE      ?= $(WORKSPACE_NAME).tfplan
 
 # Azure Remote State (erstellt ueber ../bootstrap)
-STATE_RG_NAME         ?= VSEDHRRGTFS001
+STATE_RG_NAME         ?= MYORGRGTFS001
 STATE_STORAGE_ACCOUNT ?=
-STATE_CONTAINER_NAME  ?= vsedhrcntfdn001
+STATE_CONTAINER_NAME  ?= myorgcntfdn001
 STATE_KEY             ?= $(WORKSPACE_NAME).tfstate
 USE_AZUREAD_AUTH      ?= true
 

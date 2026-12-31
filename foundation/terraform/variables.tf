@@ -4,13 +4,13 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for the Resource Group and Container Registry."
+  description = "Azure region for the Resource Group and Container Registry. Defaults to germanywestcentral (typical non-DB region on Visual Studio Enterprise subscriptions)."
   type        = string
-  default     = "northeurope"
+  default     = "germanywestcentral"
 
   validation {
     condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
-    error_message = "location must be a valid Azure region short name (for example northeurope or germanywestcentral)."
+    error_message = "location must be a valid Azure region short name (for example germanywestcentral or northeurope)."
   }
 }
 
@@ -23,7 +23,7 @@ variable "environment" {
 variable "owner" {
   description = "Technical and operational owner tag."
   type        = string
-  default     = "dominik.hoehr"
+  default     = "owner"
 }
 
 variable "workload_function" {
@@ -44,6 +44,17 @@ variable "extra_tags" {
   default     = {}
 }
 
+variable "name_prefix" {
+  description = "Short subscription/organization prefix used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "MYORG"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
 variable "name_component" {
   description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
   type        = string
@@ -56,13 +67,13 @@ variable "name_component" {
 }
 
 variable "resource_group_name" {
-  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  description = "Optional Resource Group name override; null derives <name_prefix>RG<name_component>001."
   type        = string
   default     = null
 }
 
 variable "acr_name" {
-  description = "Optional globally unique lowercase alphanumeric ACR name override; null derives lowercase VSEDHRACR<name_component>001."
+  description = "Optional globally unique lowercase alphanumeric ACR name override; null derives lowercase <name_prefix>acr<name_component>001."
   type        = string
   default     = null
 
@@ -113,9 +124,13 @@ variable "budget_time_grain" {
 }
 
 variable "budget_start_date" {
-  description = "Budget start date, first day of a month in UTC."
+  description = "Budget start date, first day of the current or a future month in UTC (YYYY-MM-01T00:00:00Z)."
   type        = string
-  default     = "2026-12-01T00:00:00Z"
+
+  validation {
+    condition     = can(regex("^[0-9]{4}-[0-9]{2}-01T00:00:00Z$", var.budget_start_date))
+    error_message = "budget_start_date must be the first day of a month in format YYYY-MM-01T00:00:00Z."
+  }
 }
 
 variable "budget_notification_emails" {

@@ -1,65 +1,64 @@
-# terraform-azure-bootstrap
+# bootstrap
 
-**Bootstrap stack for the Azure Storage Account hosting Terraform remote state — with one private Blob Container per project.**
+Terraform stack that provisions the central Azure Storage Account and private Blob Containers used as the remote state backend by all other stacks in this repository.
 
-## Overview
+> This stack intentionally keeps a local state (`terraform/terraform.tfstate`) because it creates the remote backend itself.
 
-This stack creates the central Azure Storage Account used by all other Terraform stacks in this repository each per folder.
+## Infrastructure Overview
 
-Each project gets its own isolated private Blob Container inside the Storage Account by adding an entry to `project_containers`. Because this stack bootstraps the remote backend itself, it intentionally keeps a local `terraform.tfstate`.
+| Component | Configuration |
+| --- | --- |
+| Resource Group | Hosts the state Storage Account |
+| Storage Account | `StorageV2`, `Standard_LRS` (configurable), TLS 1.2, HTTPS-only, public blob access disabled, blob versioning + 7-day soft delete |
+| Authentication | Entra ID RBAC (`shared_access_key_enabled = false`, `default_to_oauth_authentication = true`) + optional `Storage Blob Data Contributor` assignment for the deploying CLI user |
+| Blob Containers | One private container per entry in `project_containers` |
 
-Names follow the [repository convention](../README.md#resource-naming): the example Resource Group is `VSEDHRRGTFS001`, the Storage Account is `vsedhrstatfs001`, and the `basic-vm` container is `vsedhrcntbasicvm001`. Storage Account and container names must be lowercase; the Storage Account name must also be globally unique.
+## Prerequisites
 
-## Design Decisions
+- Terraform `>= 1.5`, Azure CLI (`az login`), GNU `make`, and `jq`
+- Permissions to create Resource Groups, Storage Accounts, Blob Containers, and Role Assignments in the target subscription
 
-| Decision | Rationale |
-|---|---|
-| **Standard LRS StorageV2** | Lowest cost (~€0.02–€0.10/month for Terraform state files) |
-| **Blob Versioning + 7-day Soft Delete** | Protects against accidental state corruption or deletion at negligible cost |
-| **Storage Account `CanNotDelete` lock** | Prevents accidental deletion of the Storage Account through Azure Resource Manager |
-| **Entra ID Auth (`shared_access_key_enabled = false`)** | No static Storage Account keys; Terraform authenticates via `az login` (`use_azuread_auth = true`) and `Storage Blob Data Contributor` RBAC |
-| **One Container per Project** | Clean isolation between independent stacks; adding a new project is a one-line change in `project_containers` |
-
-The deploying identity needs `Microsoft.Authorization/locks/write` permission. The lock does not prevent blob deletion through the storage data plane; versioning and soft delete provide separate recovery protection. Terraform manages the lock and can remove it during `destroy`, so it is not protection against a Terraform destroy of this stack. See [Azure resource locks](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/lock-resources).
-
-With AzureRM 4.x, the provider disables Storage Account data-plane checks because this stack does not manage `queue_properties` or `static_website`; these inline blocks cannot be used with this setting. Storage containers use the Resource Manager API, and the remote-state backend uses Entra ID.
-
-## Usage
+## Configuration
 
 ```bash
 cd bootstrap
 cp terraform/terraform.tfvars.example terraform/terraform.tfvars
-# Edit terraform/terraform.tfvars (subscription_id, globally unique storage_account_name)
+```
 
+Key variables in `terraform/terraform.tfvars`:
+
+| Variable | Required | Default | Description |
+| --- | --- | --- | --- |
+| `subscription_id` | Yes | — | Target Azure subscription ID |
+| `location` | No | `germanywestcentral` | Azure region |
+| `name_prefix` / `name_component` | No | `MYORG` / `TFS` | Identifiers used to derive RG and Storage Account names |
+| `resource_group_name` / `storage_account_name` | No | `null` | Optional overrides (Storage Account must be globally unique, 3–24 lowercase alphanumeric) |
+| `project_containers` | Yes | — | List of private container names (one per project stack) |
+| `account_replication_type` | No | `LRS` | `LRS`, `ZRS`, `GRS`, or `GZRS` |
+| `grant_current_user_blob_contributor` | No | `true` | Grants the active `az login` user RBAC access to state blobs |
+
+## Quick Start
+
+```bash
 make azure-login
 make prepare
 make apply
 ```
 
-### Passing Backend Configuration to Projects
+### Export Backend Config for Another Stack
 
-After `make apply`, export the generated backend settings for the corresponding storage container into the project's `.env.backend` file (git-ignored):
+After `make apply`, export the generated `.env.backend` snippet for any container listed in `project_containers`:
 
 ```bash
 terraform -chdir=terraform output -json backend_env \
   | jq -er '."<container-name>"' \
-  > ../<project-name>/.env.backend
+  > ../<stack-folder>/.env.backend
 ```
 
-Replace `<container-name>` with the storage container name defined in `project_containers` and `<project-name>` with the target project directory.
+To add a new stack later, append its container name to `project_containers` in `terraform/terraform.tfvars` and re-run `make prepare && make apply`.
 
-### Adding a New Project Later
+## Documentation
 
-1. Append the new project's convention-compliant container name to `project_containers` in `bootstrap/terraform/terraform.tfvars`.
-2. Run `make prepare && make apply` in `bootstrap/`.
-3. Point the new project's backend configuration at that container name.
-
-For existing deployments, see the migration warning in the root naming convention before changing a Storage Account or container name.
-
-## Cost Estimate
-
-| Resource | Estimated Monthly Cost |
-|---|---|
-| Storage Account (`Standard_LRS`, < 1 GB state + versions) | ~€0.02–€0.10 |
-| Resource Group, Containers, RBAC | €0 |
-| **Total** | **< €0.15/month** |
+- [Store Terraform State in Azure Storage](https://learn.microsoft.com/en-us/azure/developer/terraform/store-state-in-azure-storage)
+- [Azure Storage Account Overview](https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview)
+- [Authorize Access to Blobs Using Microsoft Entra ID](https://learn.microsoft.com/en-us/azure/storage/blobs/authorize-access-azure-active-directory)

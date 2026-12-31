@@ -1,16 +1,21 @@
-# terraform-azure-github-runner
+# github-runner
 
-**Cost-optimized self-hosted GitHub Actions runners on Microsoft Azure — designed for scale-to-zero execution on a Visual Studio Enterprise or low-budget subscription.**
+> **Status: Concept** — No Terraform code is implemented in this folder yet.
 
-## Overview
+Design concept for cost-optimized, ephemeral self-hosted GitHub Actions runners on Azure using scale-to-zero Container Apps Jobs (targeting €0 idle cost).
 
-This directory describes a minimal, cost-optimized Infrastructure as Code (Terraform) setup to run self-hosted [GitHub Actions runners](https://docs.github.com/en/actions/hosting-your-own-runners) on Microsoft Azure.
+## Planned Infrastructure Overview
 
-The primary goal is **€0 idle cost**: runners should only consume compute while a workflow job is actually running, and terminate cleanly after each job (ephemeral runners). For workloads that require privileged Docker builds (Docker-in-Docker) or persistent local caches, an optional ephemeral Spot/B-series VM profile is included as a later phase.
+| Component | Planned Configuration |
+| --- | --- |
+| Container Apps Environment | Consumption plan (scale-to-zero, monthly free grant) |
+| Container Apps Job | Event-driven KEDA `github-runner` scaler, ephemeral runners (1 job = 1 execution, `minExecutions = 0`) |
+| Runner Image | Custom Ubuntu runner image hosted in GHCR (free) or shared [`foundation/`](../foundation/README.md) ACR |
+| Identity & Secrets | User-Assigned Managed Identity + Azure Key Vault (RBAC) for GitHub App / fine-grained PAT credentials |
+| Budget | Monthly Resource Group Consumption Budget with email alerts |
+| Optional Fallback | Ephemeral Spot/B-series Linux VM for privileged Docker-in-Docker builds |
 
-Planned resources should follow the [repository naming convention](../README.md#resource-naming), for example Resource Group `VSEDHRRGGHRUNNER001` and state container `vsedhrcntghrunner001`.
-
-## Planned Architecture
+### Planned Architecture
 
 ```
                         ┌──────────────────────────────────┐
@@ -76,119 +81,20 @@ Planned resources should follow the [repository naming convention](../README.md#
 | **Optional Spot/B-series VM (Phase 3)** | Escape hatch when workflows require privileged Docker-in-Docker (`docker build`) or heavy local caching |
 | **Budget alerts** | Hard visibility on unexpected runaway loops or stuck jobs |
 
-## Planned Repository Structure
 
-```
-github-runner/
-├── README.md
-├── docker/
-│   ├── Dockerfile                     # Custom GitHub Actions runner image (ubuntu + tools)
-│   └── start.sh                       # Fetches short-lived registration token & starts ephemeral runner
-└── terraform/
-    ├── main.tf                        # Root module orchestration
-    ├── providers.tf                   # AzureRM provider & backend config
-    ├── variables.tf                   # Input variables (GitHub repo/org, scaling limits, budget)
-    ├── outputs.tf                     # Outputs (Container App Job, Managed Identity, ACR)
-    ├── tags.tf                        # Common tagging
-    ├── terraform.tfvars.example       # Example variable values
-    └── modules/
-        ├── runner-aca/                # Container Apps Environment, Event-Driven Job, KEDA scaler
-        ├── registry/                  # Optional ACR Basic (or omit if using GHCR)
-        ├── security/                  # User-Assigned Managed Identity, Key Vault, RBAC
-        └── budget/                    # Monthly Consumption Budget & alert rules
-```
+## Prerequisites (Once Implemented)
 
-## Tagging Convention
+- Terraform `>= 1.5`, Azure CLI (`az login`), and an active Azure subscription
+- [`bootstrap/`](../bootstrap/README.md) remote state container
+- GitHub repository or organization with runner registration permissions (GitHub App or fine-grained PAT)
 
-Consistent with the repository tagging scheme:
+## Intended Workflow
 
-```hcl
-locals {
-  common_tags = {
-    "Environment"        = "Personal"
-    "Function"           = "CI/CD"
-    "Service"            = "GitHub Actions Runner"
-    "Owner(technical)"   = "dominik.hoehr"
-    "Owner(operational)" = "dominik.hoehr"
-    "ManagedBy"          = "Terraform"
-    "Component"          = "<per-module>"   # Compute / Registry / Security / Governance
-  }
-}
-```
+1. Provision the runner infrastructure via `terraform init`, `plan`, and `apply`.
+2. Target the self-hosted runner in GitHub Actions workflows via labels (e.g., `runs-on: [self-hosted, linux, x64, azure-aca]`).
 
-## Planned Components
+## Documentation
 
-### Phase 1 — Core Scale-to-Zero Runner (ACA Jobs)
-- [ ] Resource Group + User-Assigned Managed Identity
-- [ ] Custom ephemeral runner Docker image (published to GHCR or ACR Basic)
-- [ ] Azure Container Apps Environment (Consumption) + Log Analytics (minimal retention, 30 days)
-- [ ] Container Apps Job with KEDA `github-runner` event scaler (`minExecutions = 0`, `maxExecutions = 2`)
-- [ ] Secret handling for GitHub Personal Access Token (fine-grained) or GitHub App credentials
-- [ ] Monthly Azure Consumption Budget with email alerts
-
-### Phase 2 — Security & Hardening
-- [ ] Migrate from PAT to GitHub App authentication (short-lived installation tokens)
-- [ ] Store GitHub credentials in Azure Key Vault (RBAC authorization)
-- [ ] Restrict runner registration to specific repositories (avoid broad org-level runners on public repos)
-- [ ] Limit `replicaTimeout` (e.g. 30 min) and `maxExecutions` to cap runaway job costs
-
-### Phase 3 — Optional VM Runner (Docker-in-Docker / Heavy Builds)
-- [ ] Optional Terraform toggle (`enable_vm_runner = false`)
-- [ ] Outbound-only VNet + NSG (no inbound ports; SSH only on demand or via restricted IP)
-- [ ] Spot or `Standard_B2s` Linux VM with cloud-init (Docker + Actions Runner) and auto-shutdown schedule
-
-## Prerequisites
-
-- Azure subscription (Visual Studio Enterprise or Pay-As-You-Go)
-- Terraform `>= 1.5`
-- Azure CLI (`az login`)
-- GitHub repository (or organization) with permission to register self-hosted runners
-- Fine-grained GitHub PAT (`Administration: Read & Write` on target repo) or GitHub App
-
-## Planned Usage
-
-```bash
-# Authenticate
-az login
-
-# Deploy runner infrastructure
-cd github-runner/terraform
-cp terraform.tfvars.example terraform.tfvars
-# Edit terraform.tfvars (subscription_id, github_owner, github_repo, etc.)
-
-terraform init
-terraform plan -out=tfplan
-terraform apply tfplan
-```
-
-In a GitHub Actions workflow, target the self-hosted runner via labels:
-
-```yaml
-jobs:
-  build:
-    runs-on: [self-hosted, linux, x64, azure-aca]
-    steps:
-      - uses: actions/checkout@v4
-      - run: echo "Running on Azure Container Apps Job"
-```
-
-## Cost Estimate
-
-| Resource | Estimated Monthly Cost | Notes |
-|---|---|---|
-| **Container Apps Jobs** (Consumption) | **€0** (typical) | Free grant: 180k vCPU-s & 360k GiB-s/month (~50h on 1 vCPU / 2 GiB free) |
-| **Log Analytics** (30-day retention) | €0–€2 | Pay-per-GB ingested; minimal for personal CI |
-| **Azure Key Vault** (Standard) | ~€0.03 | Per 10,000 secret operations |
-| **Container Registry** (GHCR vs. ACR Basic) | **€0** (GHCR) / **~€4.50** (ACR Basic) | Use GHCR for public/free private images to avoid ACR cost |
-| **Azure Consumption Budget** | Free | |
-| **Total (ACA + GHCR)** | **~€0–€2/month** | Scales to €0 when idle |
-| **Total (ACA + ACR Basic)** | **~€5–€7/month** | If private Azure-native registry is preferred |
-| *Optional Phase 3: Spot/B-series VM* | *~€5–€20/month* | *Only if enabled; depends on active hours & OS disk* |
-
-> **Cost-saving tip:** Hosting the custom runner image on GitHub Container Registry (`ghcr.io`) instead of Azure Container Registry saves ~€4.50/month while keeping the entire setup inside GitHub + Azure ACA free tier.
-
----
-
-## License
-
-Private project — not intended for redistribution.
+- [Tutorial: Deploy Self-Hosted CI/CD Runners with Azure Container Apps Jobs](https://learn.microsoft.com/en-us/azure/container-apps/tutorial-ci-cd-runners-jobs)
+- [Azure Container Apps Jobs Overview](https://learn.microsoft.com/en-us/azure/container-apps/jobs)
+- [GitHub Docs: About Self-Hosted Runners](https://docs.github.com/en/actions/hosting-your-own-runners/managing-self-hosted-runners/about-self-hosted-runners)

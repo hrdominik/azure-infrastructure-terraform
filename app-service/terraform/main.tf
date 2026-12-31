@@ -221,7 +221,7 @@ resource "azurerm_linux_web_app" "this" {
     vnet_route_all_enabled                        = false
     container_registry_use_managed_identity       = true
     container_registry_managed_identity_client_id = azurerm_user_assigned_identity.acr_pull.client_id
-    health_check_path                             = local.app_health_check_path
+    health_check_path                             = var.app_health_check_path
     health_check_eviction_time_in_min             = 10
 
     application_stack {
@@ -230,21 +230,25 @@ resource "azurerm_linux_web_app" "this" {
     }
   }
 
-  app_settings = {
-    DATABASE_URL                        = local.database_url
-    SECRET_KEY                          = var.app_secret_key
-    ADMIN_USERNAME                      = var.app_admin_username
-    ADMIN_PASSWORD_HASH                 = var.admin_password_hash
-    COOKIE_SECURE                       = tostring(local.app_cookie_secure)
-    RATE_LIMIT_MAX_ATTEMPTS             = tostring(var.app_rate_limit_max_attempts)
-    RATE_LIMIT_WINDOW_SECONDS           = tostring(var.app_rate_limit_window_seconds)
-    STATIC_DIR                          = local.app_static_directory
-    WEBSITES_PORT                       = local.app_port
-    WEBSITES_ENABLE_APP_SERVICE_STORAGE = "false"
-    WEBSITES_CONTAINER_START_TIME_LIMIT = "600"
-    WEBSITE_WARMUP_PATH                 = local.app_health_check_path
-    WEBSITE_WARMUP_STATUSES             = "200"
-  }
+  app_settings = merge(
+    {
+      DATABASE_URL                        = local.database_url
+      SECRET_KEY                          = var.app_secret_key
+      ADMIN_USERNAME                      = var.app_admin_username
+      ADMIN_PASSWORD_HASH                 = var.admin_password_hash
+      COOKIE_SECURE                       = tostring(local.app_cookie_secure)
+      RATE_LIMIT_MAX_ATTEMPTS             = tostring(var.app_rate_limit_max_attempts)
+      RATE_LIMIT_WINDOW_SECONDS           = tostring(var.app_rate_limit_window_seconds)
+      STATIC_DIR                          = var.app_static_directory
+      WEBSITES_PORT                       = tostring(var.app_port)
+      WEBSITES_ENABLE_APP_SERVICE_STORAGE = "false"
+      WEBSITES_CONTAINER_START_TIME_LIMIT = "600"
+      WEBSITE_WARMUP_PATH                 = var.app_health_check_path
+      WEBSITE_WARMUP_STATUSES             = "200"
+    },
+    var.extra_app_settings,
+    var.extra_app_secrets
+  )
 
   logs {
     http_logs {
