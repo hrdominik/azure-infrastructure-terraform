@@ -230,7 +230,7 @@ variable "app_service_sku_name" {
   default     = "B1"
 
   validation {
-    condition     = contains(["B1", "B2", "B3", "S1", "S2", "S3", "P0v3", "P1v3", "P2v3", "P3v3"], var.app_service_sku_name)
+    condition     = contains(["B1", "B2", "B3", "S1", "S2", "S3"], var.app_service_sku_name)
     error_message = "Choose a supported Basic, Standard or Premium Linux App Service SKU."
   }
 }
