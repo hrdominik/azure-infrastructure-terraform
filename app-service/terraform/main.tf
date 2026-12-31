@@ -24,10 +24,53 @@ resource "azurerm_virtual_network" "this" {
   tags                = merge(local.common_tags, { "Component" = "Networking" })
 }
 
+resource "azurerm_virtual_network" "app" {
+  count = local.use_separate_app_vnet ? 1 : 0
+
+  name                = local.app_vnet_name
+  location            = local.app_location
+  resource_group_name = azurerm_resource_group.this.name
+  address_space       = var.app_vnet_address_space
+  tags                = merge(local.common_tags, { "Component" = "Networking" })
+
+  lifecycle {
+    precondition {
+      condition     = length(setintersection(toset(var.vnet_address_space), toset(var.app_vnet_address_space))) == 0
+      error_message = "app_vnet_address_space must not overlap with vnet_address_space when app_location differs from location."
+    }
+  }
+}
+
+resource "azurerm_virtual_network_peering" "app_to_db" {
+  count = local.use_separate_app_vnet ? 1 : 0
+
+  name                         = local.app_to_db_peering_name
+  resource_group_name          = azurerm_resource_group.this.name
+  virtual_network_name         = azurerm_virtual_network.app[0].name
+  remote_virtual_network_id    = azurerm_virtual_network.this.id
+  allow_virtual_network_access = true
+  allow_forwarded_traffic      = false
+  allow_gateway_transit        = false
+  use_remote_gateways          = false
+}
+
+resource "azurerm_virtual_network_peering" "db_to_app" {
+  count = local.use_separate_app_vnet ? 1 : 0
+
+  name                         = local.db_to_app_peering_name
+  resource_group_name          = azurerm_resource_group.this.name
+  virtual_network_name         = azurerm_virtual_network.this.name
+  remote_virtual_network_id    = azurerm_virtual_network.app[0].id
+  allow_virtual_network_access = true
+  allow_forwarded_traffic      = false
+  allow_gateway_transit        = false
+  use_remote_gateways          = false
+}
+
 resource "azurerm_subnet" "app_service" {
   name                 = local.app_service_subnet_name
   resource_group_name  = azurerm_resource_group.this.name
-  virtual_network_name = azurerm_virtual_network.this.name
+  virtual_network_name = local.use_separate_app_vnet ? azurerm_virtual_network.app[0].name : azurerm_virtual_network.this.name
   address_prefixes     = var.app_service_subnet_address_prefixes
 
   delegation {
@@ -68,6 +111,17 @@ resource "azurerm_private_dns_zone_virtual_network_link" "database" {
   private_dns_zone_name = azurerm_private_dns_zone.database.name
   resource_group_name   = azurerm_resource_group.this.name
   virtual_network_id    = azurerm_virtual_network.this.id
+  registration_enabled  = false
+  tags                  = merge(local.common_tags, { "Component" = "Networking" })
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "database_app" {
+  count = local.use_separate_app_vnet ? 1 : 0
+
+  name                  = local.app_private_dns_zone_link_name
+  private_dns_zone_name = azurerm_private_dns_zone.database.name
+  resource_group_name   = azurerm_resource_group.this.name
+  virtual_network_id    = azurerm_virtual_network.app[0].id
   registration_enabled  = false
   tags                  = merge(local.common_tags, { "Component" = "Networking" })
 }
@@ -133,7 +187,7 @@ resource "azurerm_role_assignment" "acr_pull" {
 resource "azurerm_service_plan" "this" {
   name                = local.service_plan_name
   resource_group_name = azurerm_resource_group.this.name
-  location            = azurerm_resource_group.this.location
+  location            = local.app_location
   os_type             = "Linux"
   sku_name            = var.app_service_sku_name
   worker_count        = 1
@@ -143,7 +197,7 @@ resource "azurerm_service_plan" "this" {
 resource "azurerm_linux_web_app" "this" {
   name                                           = local.app_service_name
   resource_group_name                            = azurerm_resource_group.this.name
-  location                                       = azurerm_resource_group.this.location
+  location                                       = local.app_location
   service_plan_id                                = azurerm_service_plan.this.id
   virtual_network_subnet_id                      = azurerm_subnet.app_service.id
   https_only                                     = true
@@ -209,6 +263,9 @@ resource "azurerm_linux_web_app" "this" {
   depends_on = [
     azurerm_role_assignment.acr_pull,
     azurerm_postgresql_flexible_server_database.this,
+    azurerm_virtual_network_peering.app_to_db,
+    azurerm_virtual_network_peering.db_to_app,
+    azurerm_private_dns_zone_virtual_network_link.database_app,
   ]
 }
 

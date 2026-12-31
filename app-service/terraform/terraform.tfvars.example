@@ -2,6 +2,8 @@
 # Resource names are derived from name_component in locals.tf; set optional overrides only when needed.
 subscription_id = "00000000-0000-0000-0000-000000000000"
 location        = "northeurope"
+# Match location (or omit/null) for single-region without peering; set a different region for Global VNet Peering.
+app_location = "northeurope"
 
 environment    = "Personal"
 owner          = "dominik.hoehr"
@@ -27,6 +29,8 @@ container_image_tag        = "replace-with-version-tag"
 vnet_address_space                  = ["10.41.0.0/24"]
 app_service_subnet_address_prefixes = ["10.41.0.0/26"]
 db_subnet_address_prefixes          = ["10.41.0.64/28"]
+# Only used when app_location differs from location (must not overlap with vnet_address_space):
+# app_vnet_address_space = ["10.42.0.0/24"]
 
 budget_amount              = 60
 budget_start_date          = "2026-12-01T00:00:00Z"

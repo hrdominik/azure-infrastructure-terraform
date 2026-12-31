@@ -4,13 +4,24 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for the VNet, App Service and PostgreSQL."
+  description = "Azure region for the Resource Group, DB VNet, PostgreSQL and Managed Identity."
   type        = string
   default     = "northeurope"
 
   validation {
-    condition     = lower(var.location) == "northeurope"
-    error_message = "This stack is pinned to North Europe for B1ms availability."
+    condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
+    error_message = "location must be a valid Azure region short name (for example northeurope or germanywestcentral)."
+  }
+}
+
+variable "app_location" {
+  description = "Optional Azure region for the App Service plan and Web App. Null or matching location reuses the DB VNet without peering; a different region creates a separate App VNet with Global VNet Peering."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.app_location == null ? true : can(regex("^[a-z0-9]+$", lower(var.app_location)))
+    error_message = "app_location must be null or a valid Azure region short name (for example germanywestcentral)."
   }
 }
 
@@ -50,13 +61,19 @@ variable "resource_group_name" {
 }
 
 variable "vnet_address_space" {
-  description = "Smallest planned address space for the workload VNet."
+  description = "Address space for the primary VNet (holds PostgreSQL, and also the App Service subnet when app_location matches location)."
+  type        = list(string)
+  default     = ["10.41.0.0/24"]
+}
+
+variable "app_vnet_address_space" {
+  description = "Address space for the separate App Service VNet created when app_location differs from location. Must not overlap with vnet_address_space."
   type        = list(string)
   default     = ["10.41.0.0/24"]
 }
 
 variable "app_service_subnet_address_prefixes" {
-  description = "Dedicated Microsoft.Web/serverFarms integration subnet; /26 default leaves room for platform operations."
+  description = "Dedicated Microsoft.Web/serverFarms integration subnet (must fall within app_vnet_address_space when app_location differs, otherwise within vnet_address_space)."
   type        = list(string)
   default     = ["10.41.0.0/26"]
 

@@ -1,7 +1,9 @@
 locals {
   # Derived resource names and fixed platform/app constants belong here;
   # deployment inputs and optional overrides belong in variables.tf.
-  name_component = upper(replace(var.name_component, "-", ""))
+  name_component        = upper(replace(var.name_component, "-", ""))
+  app_location          = coalesce(var.app_location, var.location)
+  use_separate_app_vnet = lower(local.app_location) != lower(var.location)
 
   resource_group_name = coalesce(var.resource_group_name, "VSEDHRRG${local.name_component}001")
   vnet_name           = "VSEDHRVNET${local.name_component}001"
@@ -19,8 +21,12 @@ locals {
   budget_name                = "VSEDHRBUD${local.name_component}001"
   database_lock_name         = "VSEDHRLCK${local.name_component}DB001"
 
-  app_service_subnet_name = "VSEDHRSNET${local.name_component}WEB001"
-  service_plan_name       = "VSEDHRASP${local.name_component}001"
+  app_vnet_name                  = "VSEDHRVNET${local.name_component}WEB001"
+  app_to_db_peering_name         = "VSEDHRPEER${local.name_component}WEB2DB001"
+  db_to_app_peering_name         = "VSEDHRPEER${local.name_component}DB2WEB001"
+  app_private_dns_zone_link_name = "VSEDHRPDNSLNK${local.name_component}WEB001"
+  app_service_subnet_name        = "VSEDHRSNET${local.name_component}WEB001"
+  service_plan_name              = "VSEDHRASP${local.name_component}001"
   app_service_name = coalesce(
     var.app_service_name,
     lower("VSEDHRWEB${local.name_component}001")
