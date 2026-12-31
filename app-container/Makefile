@@ -42,6 +42,7 @@ STATE_ARGS := -var="state_storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
               -var="foundation_state_key=$(FOUNDATION_STATE_KEY)"
 
 ADD_CUSTOM_HOSTNAME ?= false
+DNS_SERVER          ?= 8.8.8.8
 
 .PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs scale-one scale-zero set-custom-url register-hostname renew-certificate bind-managed-certificate db-backup
 
@@ -279,8 +280,9 @@ bind-managed-certificate: check-login check-backend init
 	APP_URL="$$($(TF) output -raw container_app_url)"; \
 	APP_FQDN="$${APP_URL#https://}"; \
 	VERIFICATION_ID="$$($(TF) output -raw custom_domain_verification_id)"; \
-	CNAME_TARGET="$$(dig +short CNAME "$$DOMAIN" | sed 's/\.$$//')"; \
-	TXT_TARGET="$$(dig +short TXT "asuid.$$DOMAIN" | tr -d '\"' | tr -d '[:space:]')"; \
+	DIG_SERVER_ARG="$(if $(strip $(DNS_SERVER)),@$(strip $(DNS_SERVER)),)"; \
+	CNAME_TARGET="$$(dig $$DIG_SERVER_ARG +short CNAME "$$DOMAIN" | sed 's/\.$$//')"; \
+	TXT_TARGET="$$(dig $$DIG_SERVER_ARG +short TXT "asuid.$$DOMAIN" | tr -d '\"' | tr -d '[:space:]')"; \
 	printf "Expected CNAME: %s -> %s\n" "$$DOMAIN" "$$APP_FQDN"; \
 	printf "Expected TXT: asuid.%s -> %s\n" "$$DOMAIN" "$$VERIFICATION_ID"; \
 	if [ "$$CNAME_TARGET" != "$$APP_FQDN" ]; then echo "CNAME is not propagated or does not match; DNS returned '$$CNAME_TARGET'."; exit 1; fi; \

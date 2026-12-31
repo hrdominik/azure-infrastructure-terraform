@@ -41,6 +41,7 @@ STATE_ARGS := -var="state_storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
               -var="foundation_state_key=$(FOUNDATION_STATE_KEY)"
 
 ADD_CUSTOM_HOSTNAME ?= false
+DNS_SERVER          ?= 8.8.8.8
 
 .PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs start stop restart db-backup set-custom-url register-hostname renew-certificate bind-managed-certificate
 
@@ -276,12 +277,13 @@ bind-managed-certificate: check-login check-backend init
 	IFS= read -r DOMAIN; \
 	case "$$DOMAIN" in *.*) ;; *) echo "Enter a fully qualified subdomain."; exit 1;; esac; \
 	case "$$DOMAIN" in *[!a-z0-9.-]*) echo "Use lowercase DNS characters only."; exit 1;; esac; \
-	CNAME_TARGET="$$(dig +short CNAME "$$DOMAIN" | sed 's/\.$$//')"; \
-	TXT_TARGET="$$(dig +short TXT "asuid.$$DOMAIN" | tr -d '\"' | tr -d '[:space:]')"; \
+	DIG_SERVER_ARG="$(if $(strip $(DNS_SERVER)),@$(strip $(DNS_SERVER)),)"; \
+	CNAME_TARGET="$$(dig $$DIG_SERVER_ARG +short CNAME "$$DOMAIN" | sed 's/\.$$//')"; \
+	TXT_TARGET="$$(dig $$DIG_SERVER_ARG +short TXT "asuid.$$DOMAIN" | tr -d '\"' | tr -d '[:space:]')"; \
 	printf "Expected CNAME: %s -> %s\n" "$$DOMAIN" "$$APP_FQDN"; \
 	printf "Expected TXT: asuid.%s -> %s\n" "$$DOMAIN" "$$VERIFICATION_ID"; \
-	if [ "$$CNAME_TARGET" != "$$APP_FQDN" ]; then echo "CNAME is not propagated or does not match."; exit 1; fi; \
-	if [ "$$TXT_TARGET" != "$$VERIFICATION_ID" ]; then echo "TXT is not propagated or does not match."; exit 1; fi; \
+	if [ "$$CNAME_TARGET" != "$$APP_FQDN" ]; then echo "CNAME is not propagated or does not match; DNS returned '$$CNAME_TARGET'."; exit 1; fi; \
+	if [ "$$TXT_TARGET" != "$$VERIFICATION_ID" ]; then echo "TXT is not propagated or does not match; DNS returned '$$TXT_TARGET'."; exit 1; fi; \
 	printf "DNS checks passed. Bind hostname and managed certificate? [y/N] "; \
 	IFS= read -r CONFIRM; \
 	[ "$$CONFIRM" = "y" ] || { echo "Cancelled."; exit 1; }; \
@@ -290,8 +292,11 @@ bind-managed-certificate: check-login check-backend init
 	fi; \
 	THUMBPRINT="$$(az webapp config ssl list --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --query "[?canonicalName=='$$DOMAIN'].thumbprint | [0]" --output tsv)"; \
 	if [ -z "$$THUMBPRINT" ]; then \
-		THUMBPRINT="$$(az webapp config ssl create --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --name "$$APP_NAME" --hostname "$$DOMAIN" --query thumbprint --output tsv)"; \
+		THUMBPRINT="$$(az webapp config ssl create --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --name "$$APP_NAME" --hostname "$$DOMAIN" --query thumbprint --output tsv || true)"; \
+		if [ -z "$$THUMBPRINT" ]; then \
+			THUMBPRINT="$$(az webapp config ssl list --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --query "[?canonicalName=='$$DOMAIN'].thumbprint | [0]" --output tsv)"; \
+		fi; \
 	fi; \
 	[ -n "$$THUMBPRINT" ] || { echo "No certificate thumbprint returned; retry after checking certificate status."; exit 1; }; \
-	az webapp config ssl bind --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --name "$$APP_NAME" --certificate-thumbprint "$$THUMBPRINT" --ssl-type SNI --output none; \
+	az webapp config ssl bind --subscription "$$SUBSCRIPTION_ID" --resource-group "$$RG_NAME" --name "$$APP_NAME" --hostname "$$DOMAIN" --certificate-thumbprint "$$THUMBPRINT" --ssl-type SNI --output none; \
 	echo "Verify https://$$DOMAIN/api/v1/health. Azure handles managed-certificate renewal automatically."
