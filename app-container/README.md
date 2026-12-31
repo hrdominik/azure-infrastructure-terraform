@@ -34,8 +34,6 @@ terraform -chdir=../bootstrap/terraform output -json backend_env | jq -r '."vsed
 
 Set image values in `.env`; `.env.backend` contains the backend values from the existing `app001` container. In `terraform/terraform.tfvars`, set the subscription ID, a globally unique PostgreSQL server name and application specific secret values such as the `SECRET_KEY`, Argon2id admin hash as well as a real budget notification address.
 
-`infrastructure_resource_group_name` defaults to **`VSEDHRRGAPP001ENV001`**. Azure creates this RG; do not create an `azurerm_resource_group` for it or point it at the existing app RG. The name is explicitly configurable in `terraform.tfvars`. `database_delete_lock_enabled = true` creates a `CanNotDelete` lock on the PostgreSQL server. The lock protects Azure management deletion while present, including inherited management operations, but does not stop SQL writes/drops. A full Terraform destroy removes its managed lock before deleting the DB; disable the lock explicitly if an intentional replacement is blocked. This is a rebuildable test stack, not an undeletable data store.
-
 Confirm `vsedhrcntfdn001` and `vsedhrcntapp001` remain in `project_containers`; preserve all other existing state containers. Apply bootstrap only if its container list needs updating. Then prepare/apply the foundation stack first. Its outputs supply the shared ACR to this stack.
 
 ## Deploy
