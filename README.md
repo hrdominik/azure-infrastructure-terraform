@@ -10,6 +10,7 @@ Personal Infrastructure as Code (Terraform) collection for cost-optimized worklo
 | [`basic-vm/`](basic-vm/README.md) | Minimal single Linux VM (2 GB RAM) with VNet, NSG, optional pull access to the shared Foundation ACR, €45 monthly Resource Group budget, and cloud-init for Docker web workloads. | README + Terraform |
 | [`foundation/`](foundation/README.md) | Shared ACR Basic registry for container workloads, with a separate remote state. | Terraform |
 | [`app-container/`](app-container/README.md) | North Europe Container Apps Consumption workload with private PostgreSQL Flexible Server connectivity. | Terraform + deployment workflow |
+| [`app-service/`](app-service/README.md) | Alternative Linux B1 custom-container stack with private PostgreSQL, using the existing Foundation ACR. Separate test deployment by default. | Terraform + deployment workflow |
 | [`github-runner/`](github-runner/README.md) | Cost-optimized self-hosted GitHub Actions runner setup on Azure (scale-to-zero Container Apps Jobs / optional VM). | README / Concept |
 | [`n8n/`](n8n/README.md) | Hub-spoke network setup for n8n and an ephemeral DevTest VM. | README / Concept |
 

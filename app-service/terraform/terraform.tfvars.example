@@ -1,0 +1,33 @@
+# Copy to terraform/terraform.tfvars. Set subscription ID, secrets, alert email and image tag.
+# Resource names are derived from name_component in locals.tf; set optional overrides only when needed.
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "northeurope"
+
+environment    = "Personal"
+owner          = "dominik.hoehr"
+name_component = "APPSERV"
+
+# Optional overrides (null derives names from name_component in locals.tf):
+# resource_group_name              = null
+# app_service_name                 = null
+# postgresql_server_name           = null
+# postgresql_private_dns_zone_name = null
+
+app_service_sku_name = "B1"
+
+database_name                  = "ctt_collab"
+postgresql_administrator_login = "cttadmin"
+app_secret_key                 = "REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS"
+admin_password_hash            = "REPLACE_WITH_ARGON2ID_HASH"
+
+# Existing immutable image tag in Foundation ACR (latest and placeholders are rejected).
+container_image_repository = "ctt-collaboration"
+container_image_tag        = "replace-with-version-tag"
+
+vnet_address_space                  = ["10.41.0.0/24"]
+app_service_subnet_address_prefixes = ["10.41.0.0/26"]
+db_subnet_address_prefixes          = ["10.41.0.64/28"]
+
+budget_amount              = 60
+budget_start_date          = "2026-12-01T00:00:00Z"
+budget_notification_emails = ["you@example.com"]
