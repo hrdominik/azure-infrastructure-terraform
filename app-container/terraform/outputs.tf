@@ -1,3 +1,8 @@
+output "subscription_id" {
+  description = "Azure Subscription ID"
+  value       = data.azurerm_client_config.current.subscription_id
+}
+
 output "resource_group_name" {
   description = "Resource Group containing the app, VNet and database."
   value       = azurerm_resource_group.this.name
