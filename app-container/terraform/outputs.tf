@@ -1,6 +1,6 @@
 output "subscription_id" {
-  description = "Azure Subscription ID"
-  value       = data.azurerm_client_config.current.subscription_id
+  description = "Subscription used by this stack and its operational commands."
+  value       = var.subscription_id
 }
 
 output "resource_group_name" {
