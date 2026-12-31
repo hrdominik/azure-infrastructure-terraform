@@ -180,8 +180,9 @@ resource "azurerm_container_app" "this" {
   }
 
   template {
-    min_replicas = var.container_app_min_replicas
-    max_replicas = var.container_app_max_replicas
+    min_replicas               = var.container_app_min_replicas
+    max_replicas               = var.container_app_max_replicas
+    cooldown_period_in_seconds = var.container_app_cooldown_seconds
 
     http_scale_rule {
       name                = local.http_scale_rule_name

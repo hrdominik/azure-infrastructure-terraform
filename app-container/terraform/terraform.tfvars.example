@@ -50,6 +50,7 @@ container_app_ingress = {
 container_app_zone_redundancy_enabled = false
 container_app_min_replicas            = 0
 container_app_max_replicas            = 1
+container_app_cooldown_seconds        = 1800
 container_app_http_concurrent_requests = 20
 container_app_revision_mode           = "Single"
 app_admin_username                    = "admin"

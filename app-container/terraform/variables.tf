@@ -286,6 +286,17 @@ variable "container_app_max_replicas" {
   }
 }
 
+variable "container_app_cooldown_seconds" {
+  description = "Cooldown in seconds before scaling the final replica to zero."
+  type        = number
+  default     = 1800
+
+  validation {
+    condition     = var.container_app_cooldown_seconds >= 0 && floor(var.container_app_cooldown_seconds) == var.container_app_cooldown_seconds
+    error_message = "container_app_cooldown_seconds must be a non-negative whole number."
+  }
+}
+
 variable "container_app_http_concurrent_requests" {
   description = "Concurrent HTTP requests that trigger Container Apps scaling."
   type        = number
