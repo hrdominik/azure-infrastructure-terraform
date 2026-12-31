@@ -8,7 +8,7 @@ resource "azurerm_consumption_budget_resource_group" "this" {
   name              = local.budget_name
   resource_group_id = azurerm_resource_group.this.id
   amount            = var.budget_amount
-  time_grain        = "Monthly"
+  time_grain        = var.budget_time_grain
 
   time_period {
     start_date = var.budget_start_date

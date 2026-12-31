@@ -35,7 +35,7 @@ resource "azurerm_network_security_group" "this" {
 }
 
 resource "azurerm_network_security_rule" "ssh" {
-  name                        = "VSEDHRNSR${local.name_component}SSH001"
+  name                        = local.nsg_rule_ssh_name
   priority                    = 100
   direction                   = "Inbound"
   access                      = "Allow"
@@ -49,7 +49,9 @@ resource "azurerm_network_security_rule" "ssh" {
 }
 
 resource "azurerm_network_security_rule" "http" {
-  name                        = "VSEDHRNSR${local.name_component}HTTP001"
+  count = var.allow_http ? 1 : 0
+
+  name                        = local.nsg_rule_http_name
   priority                    = 110
   direction                   = "Inbound"
   access                      = "Allow"
@@ -64,7 +66,9 @@ resource "azurerm_network_security_rule" "http" {
 }
 
 resource "azurerm_network_security_rule" "https" {
-  name                        = "VSEDHRNSR${local.name_component}HTTPS001"
+  count = var.allow_https ? 1 : 0
+
+  name                        = local.nsg_rule_https_name
   priority                    = 120
   direction                   = "Inbound"
   access                      = "Allow"
@@ -81,7 +85,7 @@ resource "azurerm_network_security_rule" "https" {
 resource "azurerm_network_security_rule" "app_direct" {
   count = var.allow_direct_app_port ? 1 : 0
 
-  name                        = "VSEDHRNSR${local.name_component}APP001"
+  name                        = local.nsg_rule_app_name
   priority                    = 130
   direction                   = "Inbound"
   access                      = "Allow"
@@ -104,8 +108,8 @@ resource "azurerm_public_ip" "this" {
   name                = local.public_ip_name
   location            = azurerm_resource_group.this.location
   resource_group_name = azurerm_resource_group.this.name
-  allocation_method   = var.public_ip_allocation_method
-  sku                 = var.public_ip_sku
+  allocation_method   = local.public_ip_allocation_method
+  sku                 = local.public_ip_sku
   domain_name_label   = var.public_ip_domain_name_label
   tags                = merge(local.common_tags, { "Component" = "Networking" })
 }
@@ -117,15 +121,15 @@ resource "azurerm_network_interface" "this" {
   tags                = merge(local.common_tags, { "Component" = "Networking" })
 
   ip_configuration {
-    name                          = "VSEDHRIPC${local.name_component}001"
+    name                          = local.nic_ip_config_name
     subnet_id                     = azurerm_subnet.this.id
-    private_ip_address_allocation = "Dynamic"
+    private_ip_address_allocation = local.nic_private_ip_allocation
     public_ip_address_id          = azurerm_public_ip.this.id
   }
 }
 
 # ------------------------------------------------------------------------------
-# Linux Virtual Machine (2 GB RAM cost-optimized + Docker via cloud-init)
+# Linux Virtual Machine (Docker + optional swap/ACR via cloud-init)
 # ------------------------------------------------------------------------------
 
 resource "azurerm_linux_virtual_machine" "this" {
@@ -144,8 +148,8 @@ resource "azurerm_linux_virtual_machine" "this" {
   }
 
   os_disk {
-    name                 = "VSEDHRDSK${local.name_component}OS001"
-    caching              = "ReadWrite"
+    name                 = local.os_disk_name
+    caching              = local.os_disk_caching
     storage_account_type = var.os_disk_storage_account_type
     disk_size_gb         = var.os_disk_size_gb
   }

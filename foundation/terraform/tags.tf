@@ -2,8 +2,8 @@ locals {
   common_tags = merge(
     {
       "Environment"        = var.environment
-      "Function"           = "Shared Container Registry"
-      "Service"            = "foundation"
+      "Function"           = var.workload_function
+      "Service"            = coalesce(var.service_name, "foundation")
       "Owner(technical)"   = var.owner
       "Owner(operational)" = var.owner
       "ManagedBy"          = "Terraform"

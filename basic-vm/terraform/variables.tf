@@ -1,5 +1,5 @@
 # ------------------------------------------------------------------------------
-# General / Subscription / Tagging
+# General / Subscription / Naming / Tagging
 # ------------------------------------------------------------------------------
 
 variable "subscription_id" {
@@ -8,24 +8,18 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for all resources (e.g. germanywestcentral, westeurope)."
+  description = "Azure region for all resources (e.g. germanywestcentral, northeurope)."
   type        = string
   default     = "germanywestcentral"
-}
-
-variable "project_name" {
-  description = "Short project identifier used in resource naming (lowercase alphanumeric + hyphens)."
-  type        = string
-  default     = "basic-vm"
 
   validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.project_name))
-    error_message = "project_name must contain only lowercase letters, numbers, and hyphens."
+    condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
+    error_message = "location must be a valid Azure region short name (for example germanywestcentral or northeurope)."
   }
 }
 
 variable "environment" {
-  description = "Environment name for tagging and naming (e.g. Personal, Dev, Prod)."
+  description = "Environment tag value (e.g. Personal, Dev, Prod)."
   type        = string
   default     = "Personal"
 }
@@ -36,11 +30,44 @@ variable "owner" {
   default     = "dominik.hoehr"
 }
 
+variable "workload_function" {
+  description = "Function tag describing the purpose of the VM workload."
+  type        = string
+  default     = "Web Hosting"
+}
+
+variable "service_name" {
+  description = "Optional Service tag override; null derives lowercase name_component."
+  type        = string
+  default     = null
+}
+
 variable "extra_tags" {
   description = "Additional custom tags merged onto all resources."
   type        = map(string)
   default     = {}
 }
+
+variable "name_component" {
+  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "BASICVM"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_component)) && length(replace(var.name_component, "-", "")) >= 2 && length(replace(var.name_component, "-", "")) <= 12
+    error_message = "name_component must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
+variable "resource_group_name" {
+  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  type        = string
+  default     = null
+}
+
+# ------------------------------------------------------------------------------
+# Optional Shared Foundation ACR Integration
+# ------------------------------------------------------------------------------
 
 variable "enable_acr" {
   description = "Use the shared Azure Container Registry from the foundation stack and grant the VM AcrPull."
@@ -55,8 +82,9 @@ variable "foundation_state_resource_group_name" {
 }
 
 variable "foundation_state_storage_account_name" {
-  description = "Storage Account containing the foundation Terraform state."
+  description = "Storage Account containing the foundation Terraform state (required when enable_acr is true)."
   type        = string
+  default     = ""
 }
 
 variable "foundation_state_container_name" {
@@ -72,35 +100,13 @@ variable "foundation_state_key" {
 }
 
 # ------------------------------------------------------------------------------
-# Resource Group & Naming Overrides
+# Networking & NSG Rules
 # ------------------------------------------------------------------------------
-
-variable "resource_group_name" {
-  description = "Optional custom Resource Group name. Defaults to VSEDHRRG<PROJECT>001."
-  type        = string
-  default     = null
-}
-
-# ------------------------------------------------------------------------------
-# Networking (VNet, Subnet, NSG, Public IP)
-# ------------------------------------------------------------------------------
-
-variable "vnet_name" {
-  description = "Optional custom VNet name. Defaults to VSEDHRVNET<PROJECT>001."
-  type        = string
-  default     = null
-}
 
 variable "vnet_address_space" {
   description = "Address space for the Virtual Network."
   type        = list(string)
   default     = ["10.10.0.0/16"]
-}
-
-variable "subnet_name" {
-  description = "Optional workload subnet name. Defaults to VSEDHRSNET<PROJECT>001."
-  type        = string
-  default     = null
 }
 
 variable "subnet_address_prefixes" {
@@ -109,50 +115,11 @@ variable "subnet_address_prefixes" {
   default     = ["10.10.1.0/24"]
 }
 
-variable "nsg_name" {
-  description = "Optional custom NSG name. Defaults to VSEDHRNSG<PROJECT>001."
-  type        = string
-  default     = null
-}
-
-variable "public_ip_name" {
-  description = "Optional custom Public IP name. Defaults to VSEDHRPIP<PROJECT>001."
-  type        = string
-  default     = null
-}
-
-variable "public_ip_sku" {
-  description = "SKU for the Public IP (Standard is required since Basic SKU retirement)."
-  type        = string
-  default     = "Standard"
-
-  validation {
-    condition     = contains(["Standard"], var.public_ip_sku)
-    error_message = "public_ip_sku must be Standard."
-  }
-}
-
-variable "public_ip_allocation_method" {
-  description = "Allocation method for the Public IP (Static required for Standard SKU)."
-  type        = string
-  default     = "Static"
-}
-
 variable "public_ip_domain_name_label" {
   description = "Optional DNS label for the Public IP (<label>.<location>.cloudapp.azure.com)."
   type        = string
   default     = null
 }
-
-variable "nic_name" {
-  description = "Optional custom Network Interface name. Defaults to VSEDHRNIC<PROJECT>001."
-  type        = string
-  default     = null
-}
-
-# ------------------------------------------------------------------------------
-# NSG Rules
-# ------------------------------------------------------------------------------
 
 variable "ssh_allowed_source_prefixes" {
   description = "List of CIDR blocks allowed to connect via SSH (port 22). Restrict to your own IP, e.g. [\"203.0.113.10/32\"]."
@@ -164,26 +131,38 @@ variable "ssh_allowed_source_prefixes" {
   }
 }
 
+variable "allow_http" {
+  description = "Allow inbound HTTP (port 80) in the NSG. Disable for non-web workloads."
+  type        = bool
+  default     = true
+}
+
 variable "http_allowed_source_prefixes" {
-  description = "List of CIDR blocks allowed to connect via HTTP (port 80)."
+  description = "List of CIDR blocks allowed to connect via HTTP (port 80) when allow_http is true."
   type        = list(string)
   default     = ["*"]
 }
 
+variable "allow_https" {
+  description = "Allow inbound HTTPS (port 443) in the NSG. Disable for non-web workloads."
+  type        = bool
+  default     = true
+}
+
 variable "https_allowed_source_prefixes" {
-  description = "List of CIDR blocks allowed to connect via HTTPS (port 443)."
+  description = "List of CIDR blocks allowed to connect via HTTPS (port 443) when allow_https is true."
   type        = list(string)
   default     = ["*"]
 }
 
 variable "allow_direct_app_port" {
-  description = "If true, opens app_port directly in the NSG (not needed when routing through Caddy on 80/443)."
+  description = "If true, opens app_port directly in the NSG (not needed when routing through a reverse proxy on 80/443)."
   type        = bool
   default     = false
 }
 
 variable "app_port" {
-  description = "Internal/optional direct port for the application container."
+  description = "Optional direct inbound port for the workload when allow_direct_app_port is true."
   type        = number
   default     = 8000
 }
@@ -198,14 +177,8 @@ variable "app_direct_allowed_source_prefixes" {
 # Virtual Machine
 # ------------------------------------------------------------------------------
 
-variable "vm_name" {
-  description = "Optional custom VM name. Defaults to VSEDHRVM<PROJECT>001."
-  type        = string
-  default     = null
-}
-
 variable "vm_size" {
-  description = "Azure VM size. Standard_B1ms provides 1 vCPU and 2 GiB RAM (cost-optimized)."
+  description = "Azure VM size (e.g. Standard_B1ms, Standard_D2als_v7)."
   type        = string
   default     = "Standard_B1ms"
 }
@@ -260,7 +233,7 @@ variable "os_image" {
 }
 
 variable "enable_swap" {
-  description = "Create a swapfile via cloud-init to protect the 2 GB RAM VM against OOM kills."
+  description = "Create a swapfile via cloud-init to protect small-RAM VMs against OOM kills."
   type        = bool
   default     = true
 }
@@ -294,21 +267,26 @@ variable "auto_shutdown_timezone" {
 # ------------------------------------------------------------------------------
 
 variable "enable_budget" {
-  description = "Create a monthly Azure Consumption Budget on the Resource Group."
+  description = "Create a Resource Group Azure Consumption Budget."
   type        = bool
   default     = true
 }
 
-variable "budget_name" {
-  description = "Optional custom budget name. Defaults to VSEDHRBUD<PROJECT>001."
-  type        = string
-  default     = null
-}
-
 variable "budget_amount" {
-  description = "Monthly budget limit in subscription billing currency (45 = €45 on EUR subscriptions)."
+  description = "Budget limit in subscription billing currency (notifications only; no spending cap)."
   type        = number
   default     = 45
+}
+
+variable "budget_time_grain" {
+  description = "Azure budget period."
+  type        = string
+  default     = "Monthly"
+
+  validation {
+    condition     = contains(["Monthly", "Quarterly", "Annually"], var.budget_time_grain)
+    error_message = "budget_time_grain must be Monthly, Quarterly, or Annually."
+  }
 }
 
 variable "budget_start_date" {

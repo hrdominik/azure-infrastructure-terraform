@@ -7,12 +7,12 @@ resource "azurerm_resource_group" "this" {
 data "azurerm_client_config" "current" {}
 
 resource "azurerm_container_registry" "this" {
-  name                          = var.acr_name
+  name                          = local.acr_name
   resource_group_name           = azurerm_resource_group.this.name
   location                      = azurerm_resource_group.this.location
   sku                           = var.acr_sku
   admin_enabled                 = var.acr_admin_enabled
-  public_network_access_enabled = true
+  public_network_access_enabled = var.acr_public_network_access_enabled
   tags                          = local.common_tags
 }
 
@@ -27,11 +27,10 @@ resource "azurerm_role_assignment" "acr_push_operator" {
 # ------------------------------------------------------------------------------
 
 resource "azurerm_consumption_budget_resource_group" "this" {
-
   name              = local.budget_name
   resource_group_id = azurerm_resource_group.this.id
   amount            = var.budget_amount
-  time_grain        = "Monthly"
+  time_grain        = var.budget_time_grain
 
   time_period {
     start_date = var.budget_start_date
@@ -59,7 +58,7 @@ resource "azurerm_consumption_budget_resource_group" "this" {
   lifecycle {
     precondition {
       condition     = length(var.budget_notification_emails) > 0
-      error_message = "Provide at least one email address in budget_notification_emails when enable_budget is true."
+      error_message = "Provide at least one email address in budget_notification_emails."
     }
   }
 }

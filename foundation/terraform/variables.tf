@@ -4,40 +4,76 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region."
+  description = "Azure region for the Resource Group and Container Registry."
   type        = string
   default     = "northeurope"
-}
-
-variable "project_name" {
-  description = "Short project identifier used in resource naming (lowercase alphanumeric + hyphens)."
-  type        = string
-  default     = "fdn"
 
   validation {
-    condition     = can(regex("^[a-z0-9-]+$", var.project_name))
-    error_message = "project_name must contain only lowercase letters, numbers, and hyphens."
+    condition     = can(regex("^[a-z0-9]+$", lower(var.location)))
+    error_message = "location must be a valid Azure region short name (for example northeurope or germanywestcentral)."
+  }
+}
+
+variable "environment" {
+  description = "Environment tag value."
+  type        = string
+  default     = "Personal"
+}
+
+variable "owner" {
+  description = "Technical and operational owner tag."
+  type        = string
+  default     = "dominik.hoehr"
+}
+
+variable "workload_function" {
+  description = "Function tag describing the purpose of this stack."
+  type        = string
+  default     = "Shared Container Registry"
+}
+
+variable "service_name" {
+  description = "Optional Service tag override; null defaults to \"foundation\"."
+  type        = string
+  default     = null
+}
+
+variable "extra_tags" {
+  description = "Additional resource tags."
+  type        = map(string)
+  default     = {}
+}
+
+variable "name_component" {
+  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "FDN"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_component)) && length(replace(var.name_component, "-", "")) >= 2 && length(replace(var.name_component, "-", "")) <= 12
+    error_message = "name_component must contain 2-12 alphanumeric characters (hyphens are stripped)."
   }
 }
 
 variable "resource_group_name" {
-  description = "Resource Group name."
+  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
   type        = string
-  default     = "VSEDHRRGFDN001"
+  default     = null
 }
 
 variable "acr_name" {
-  description = "Globally unique, lowercase alphanumeric Azure Container Registry name."
+  description = "Optional globally unique lowercase alphanumeric ACR name override; null derives lowercase VSEDHRACR<name_component>001."
   type        = string
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-z0-9]{5,50}$", var.acr_name))
-    error_message = "acr_name must contain 5-50 lowercase letters and numbers."
+    condition     = var.acr_name == null ? true : can(regex("^[a-z0-9]{5,50}$", var.acr_name))
+    error_message = "acr_name must be null or contain 5-50 lowercase letters and numbers."
   }
 }
 
 variable "acr_sku" {
-  description = "SKU for Azure Container Registry. Basic (~€4.50/month) is the most cost-effective tier."
+  description = "SKU for Azure Container Registry. Basic is the most cost-effective tier."
   type        = string
   default     = "Basic"
 
@@ -53,34 +89,27 @@ variable "acr_admin_enabled" {
   default     = false
 }
 
-variable "environment" {
-  description = "Environment tag value."
-  type        = string
-  default     = "Personal"
-}
-
-variable "owner" {
-  description = "Technical and operational owner tag."
-  type        = string
-  default     = "dominik.hoehr"
-}
-
-variable "extra_tags" {
-  description = "Additional resource tags."
-  type        = map(string)
-  default     = {}
-}
-
-variable "budget_name" {
-  description = "Optional custom budget name. Defaults to VSEDHRBUD<PROJECT>001."
-  type        = string
-  default     = null
+variable "acr_public_network_access_enabled" {
+  description = "Allow public authenticated network access to the Container Registry."
+  type        = bool
+  default     = true
 }
 
 variable "budget_amount" {
   description = "Monthly Resource Group budget in the subscription billing currency. Notifications only; no spending cap."
   type        = number
   default     = 10
+}
+
+variable "budget_time_grain" {
+  description = "Azure budget period."
+  type        = string
+  default     = "Monthly"
+
+  validation {
+    condition     = contains(["Monthly", "Quarterly", "Annually"], var.budget_time_grain)
+    error_message = "budget_time_grain must be Monthly, Quarterly, or Annually."
+  }
 }
 
 variable "budget_start_date" {
