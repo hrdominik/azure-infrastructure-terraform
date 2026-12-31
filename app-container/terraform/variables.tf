@@ -38,6 +38,18 @@ variable "resource_group_name" {
   default     = "VSEDHRRGAPPCONTAINER001"
 }
 
+variable "infrastructure_resource_group_name" {
+  description = "Name Azure assigns to the platform-managed Container Apps infrastructure Resource Group. Changing this replaces the environment and its app. Do not pre-create this Resource Group."
+  type        = string
+  default     = "VSEDHRRGAPP001ENV001"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9_().-]{1,90}$", var.infrastructure_resource_group_name)) && !endswith(var.infrastructure_resource_group_name, ".")
+    error_message = "Use a 1-90 character Resource Group name with letters, numbers, underscores, parentheses, hyphens or periods, without a trailing period."
+  }
+}
+
 variable "vnet_address_space" {
   description = "Smallest planned address space for the workload VNet."
   type        = list(string)
@@ -350,9 +362,15 @@ variable "app_static_directory" {
 }
 
 variable "budget_amount" {
-  description = "Monthly Resource Group budget in the subscription billing currency. Notifications only; no spending cap."
+  description = "Combined budget for the app/DB and managed infrastructure Resource Groups in the subscription billing currency. Notifications only; no spending cap."
   type        = number
   default     = 60
+}
+
+variable "budget_additional_resource_group_names" {
+  description = "Optional additional Resource Groups included in the combined app budget, for example a previous managed RG after an environment rename."
+  type        = list(string)
+  default     = []
 }
 
 variable "budget_time_grain" {

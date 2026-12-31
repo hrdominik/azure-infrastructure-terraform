@@ -1,17 +1,19 @@
 # Copy to terraform/terraform.tfvars. Use unique resource names and replace both secrets.
-subscription_id                = "00000000-0000-0000-0000-000000000000"
-location                       = "northeurope"
+subscription_id = "00000000-0000-0000-0000-000000000000"
+location        = "northeurope"
 
-environment                    = "Personal"
-owner                          = "dominik.hoehr"
+environment = "Personal"
+owner       = "dominik.hoehr"
 
-resource_group_name            = "VSEDHRRGAPP001"
-postgresql_server_name         = "vsedhrpsqlapp001"
-postgresql_version             = "17"
-postgresql_sku_name            = "B_Standard_B1ms"
-postgresql_storage_mb          = 32768
+resource_group_name                     = "VSEDHRRGAPP001"
+infrastructure_resource_group_name      = "VSEDHRRGAPP001ENV001"
+
+postgresql_server_name                  = "vsedhrpsqlapp001"
+postgresql_version                      = "17"
+postgresql_sku_name                     = "B_Standard_B1ms"
+postgresql_storage_mb                   = 32768
 postgresql_storage_tier                 = "P4"
-backup_retention_days          = 7
+backup_retention_days                   = 7
 postgresql_auto_grow_enabled            = false
 postgresql_geo_redundant_backup_enabled = false
 postgresql_password_length              = 32
@@ -28,33 +30,33 @@ budget_notification_emails = ["you@example.com"]
 budget_actual_thresholds   = [50, 80, 100]
 budget_forecast_threshold  = 100
 
-vnet_address_space                    = ["10.40.0.0/24"]
-aca_subnet_address_prefixes           = ["10.40.0.0/27"]
-db_subnet_address_prefixes            = ["10.40.0.32/28"]
-container_cpu                         = 0.25
-container_memory                      = "0.5Gi"
-container_app_initial_image           = "mcr.microsoft.com/k8se/quickstart:latest"
-container_app_workload_profile_type             = "Consumption"
+vnet_address_space                                       = ["10.40.0.0/24"]
+aca_subnet_address_prefixes                              = ["10.40.0.0/27"]
+db_subnet_address_prefixes                               = ["10.40.0.32/28"]
+container_cpu                                            = 0.25
+container_memory                                         = "0.5Gi"
+container_app_initial_image                              = "mcr.microsoft.com/k8se/quickstart:latest"
+container_app_workload_profile_type                      = "Consumption"
 container_app_environment_internal_load_balancer_enabled = false
 container_app_ingress = {
-	external_enabled           = false
-	allow_insecure_connections = false
-	target_port                = 80
-	transport                  = "auto"
-	traffic_weight = {
-		percentage      = 100
-		latest_revision = true
-		revision_suffix = ""
-	}
+  external_enabled           = false
+  allow_insecure_connections = false
+  target_port                = 80
+  transport                  = "auto"
+  traffic_weight = {
+    percentage      = 100
+    latest_revision = true
+    revision_suffix = ""
+  }
 }
-container_app_zone_redundancy_enabled = false
-container_app_min_replicas            = 0
-container_app_max_replicas            = 1
-container_app_cooldown_seconds        = 1800
+container_app_zone_redundancy_enabled  = false
+container_app_min_replicas             = 0
+container_app_max_replicas             = 1
+container_app_cooldown_seconds         = 1800
 container_app_http_concurrent_requests = 20
-container_app_revision_mode           = "Single"
-app_admin_username                    = "admin"
-app_cookie_secure                     = true
-app_rate_limit_max_attempts           = 10
-app_rate_limit_window_seconds         = 60
-app_static_directory                  = "/app/static"
+container_app_revision_mode            = "Single"
+app_admin_username                     = "admin"
+app_cookie_secure                      = true
+app_rate_limit_max_attempts            = 10
+app_rate_limit_window_seconds          = 60
+app_static_directory                   = "/app/static"

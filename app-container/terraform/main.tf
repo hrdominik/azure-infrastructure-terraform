@@ -115,6 +115,13 @@ resource "azurerm_postgresql_flexible_server_database" "this" {
   collation = "en_US.utf8"
 }
 
+resource "azurerm_management_lock" "database" {
+  name       = local.database_lock_name
+  scope      = azurerm_postgresql_flexible_server.this.id
+  lock_level = "CanNotDelete"
+  notes      = "Protect the PostgreSQL server from accidental Azure deletion. Terraform destroy can remove this managed lock."
+}
+
 resource "azurerm_user_assigned_identity" "acr_pull" {
   name                = local.identity_name
   location            = azurerm_resource_group.this.location
@@ -131,12 +138,13 @@ resource "azurerm_role_assignment" "acr_pull" {
 }
 
 resource "azurerm_container_app_environment" "this" {
-  name                           = local.environment_name
-  location                       = azurerm_resource_group.this.location
-  resource_group_name            = azurerm_resource_group.this.name
-  infrastructure_subnet_id       = azurerm_subnet.aca.id
-  internal_load_balancer_enabled = var.container_app_environment_internal_load_balancer_enabled
-  zone_redundancy_enabled        = var.container_app_zone_redundancy_enabled
+  name                               = local.environment_name
+  location                           = azurerm_resource_group.this.location
+  resource_group_name                = azurerm_resource_group.this.name
+  infrastructure_resource_group_name = var.infrastructure_resource_group_name
+  infrastructure_subnet_id           = azurerm_subnet.aca.id
+  internal_load_balancer_enabled     = var.container_app_environment_internal_load_balancer_enabled
+  zone_redundancy_enabled            = var.container_app_zone_redundancy_enabled
 
   workload_profile {
     name                  = local.workload_profile_name
@@ -265,9 +273,24 @@ resource "azurerm_container_app" "this" {
   ]
 }
 
+data "azurerm_resources" "infrastructure" {
+  name = var.infrastructure_resource_group_name
+  type = "Microsoft.Resources/resourceGroups"
+}
+
 resource "azurerm_consumption_budget_resource_group" "this" {
+  for_each = merge(
+    {
+      application = azurerm_resource_group.this.id
+    },
+    {
+      for rg in data.azurerm_resources.infrastructure.resources :
+      "infrastructure" => rg.id
+    }
+  )
+
   name              = local.budget_name
-  resource_group_id = azurerm_resource_group.this.id
+  resource_group_id = each.value
   amount            = var.budget_amount
   time_grain        = var.budget_time_grain
 

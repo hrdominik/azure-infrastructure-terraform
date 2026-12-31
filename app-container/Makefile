@@ -1,4 +1,3 @@
--include .env
 # Lokaler Terraform-, Login- und Image-Deploy-Workflow fuer Azure Container Apps
 # Terraform-State liegt remote im ueber bootstrap bereitgestellten Blob Container.
 
@@ -29,6 +28,7 @@ IMAGE_TAG      ?= replace-with-version-tag
 APP_SOURCE_DIR ?= ../../app-repo
 APP_PLATFORM   ?= linux/amd64
 
+
 BACKEND_CONFIG := -backend-config="resource_group_name=$(STATE_RG_NAME)" \
                   -backend-config="storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
                   -backend-config="container_name=$(STATE_CONTAINER_NAME)" \
@@ -43,7 +43,7 @@ STATE_ARGS := -var="state_storage_account_name=$(STATE_STORAGE_ACCOUNT)" \
 
 ADD_CUSTOM_HOSTNAME ?= false
 
-.PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs scale-one scale-zero set-custom-url register-hostname renew-certificate bind-managed-certificate
+.PHONY: help check-login check-tfvars check-backend check-app-source check-image-tag azure-login fmt init init-reconfigure validate plan prepare apply destroy show output state list refresh clean url image-push deploy logs scale-one scale-zero set-custom-url register-hostname renew-certificate bind-managed-certificate db-backup
 
 help:
 	@echo "=================================================="
@@ -65,6 +65,7 @@ help:
 	@echo "  make output           - Terraform-Outputs anzeigen"
 	@echo "  make state / list     - Verwaltete Ressourcen auflisten"
 	@echo "  make refresh          - Remote State mit Azure synchronisieren"
+	@echo "  make db-backup        - PostgreSQL-Backup auf Azure"
 	@echo "  make clean            - Lokale Plan-Dateien bereinigen (State bleibt erhalten)"
 	@echo ""
 	@echo "Image & App Deployment:"
@@ -179,7 +180,7 @@ apply: check-login
 destroy: check-login check-tfvars check-backend init
 	@echo "=================================================="
 	@echo "GEFAHR: Terraform Destroy fuer $(WORKSPACE_NAME)"
-	@echo "App, private Datenbank und Netzwerk werden geloescht!"
+	@echo "App, private Datenbank und Netzwerk werden geloescht!"	
 	@echo "=================================================="
 	@printf "Sind Sie SICHER, dass Sie fortfahren moechten? [y/N] " && read ans && [ "$${ans:-N}" = "y" ]
 	$(TF) destroy -var-file="$(TFVARS_FILE)" $(STATE_ARGS)
@@ -240,6 +241,23 @@ deploy: check-login check-backend check-image-tag init
 
 logs: check-login check-backend init
 	az containerapp logs show --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --follow
+
+
+db-backup: check-login check-backend init
+	@set -eu; \
+	SUBSCRIPTION_ID="$$($(TF) output -raw subscription_id)"; \
+	RESOURCE_GROUP="$$($(TF) output -raw resource_group_name)"; \
+	SERVER_NAME="$$($(TF) output -raw postgresql_server_name)"; \
+	DATABASE_NAME="$$($(TF) output -raw database_name)"; \
+	ADMIN_LOGIN="$$($(TF) output -raw postgresql_administrator_login)"; \
+	az postgres flexible-server backup create \
+		--subscription "$$SUBSCRIPTION_ID" \
+		--resource-group "$$RESOURCE_GROUP" \
+		--server-name "$$SERVER_NAME" \
+		--database-name "$$DATABASE_NAME" \
+		--admin-user "$$ADMIN_LOGIN" \
+		--name "$$DATABASE_NAME-backup-$$({date +%Y%m%d%H%M%S})"; \
+	echo "Created backup for $$DATABASE_NAME"
 
 scale-one: check-login check-backend init
 	az containerapp update --resource-group "$$($(TF) output -raw resource_group_name)" --name "$$($(TF) output -raw container_app_name)" --min-replicas 1

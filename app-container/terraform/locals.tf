@@ -16,6 +16,7 @@ locals {
   private_dns_zone_link_name = "VSEDHRPDNSLNK${local.name_component}001"
   budget_name                = "VSEDHRBUD${local.name_component}001"
   database_name              = var.database_name
+  database_lock_name         = "VSEDHRLCK${local.name_component}DB001"
 
   aca_subnet_delegation_name         = "container-apps"
   aca_subnet_service_delegation_name = "Microsoft.App/environments"
