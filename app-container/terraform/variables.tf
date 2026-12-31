@@ -32,21 +32,45 @@ variable "extra_tags" {
   default     = {}
 }
 
-variable "resource_group_name" {
-  description = "Resource Group name."
+variable "name_component" {
+  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
   type        = string
-  default     = "VSEDHRRGAPPCONTAINER001"
+  default     = "APP"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_component)) && length(replace(var.name_component, "-", "")) >= 2 && length(replace(var.name_component, "-", "")) <= 12
+    error_message = "name_component must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
+variable "name_prefix" {
+  description = "Short purpose identifier used to derive Azure resource names (normalized to uppercase without hyphens)."
+  type        = string
+  default     = "APP"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9-]+$", var.name_prefix)) && length(replace(var.name_prefix, "-", "")) >= 2 && length(replace(var.name_prefix, "-", "")) <= 12
+    error_message = "name_prefix must contain 2-12 alphanumeric characters (hyphens are stripped)."
+  }
+}
+
+variable "resource_group_name" {
+  description = "Optional Resource Group name override; null derives VSEDHRRG<name_component>001."
+  type        = string
+  default     = null
 }
 
 variable "infrastructure_resource_group_name" {
-  description = "Name Azure assigns to the platform-managed Container Apps infrastructure Resource Group. Changing this replaces the environment and its app. Do not pre-create this Resource Group."
+  description = "Optional Azure-managed infrastructure RG override; null derives <app Resource Group>ENV001. Changing it replaces the environment and app. Do not pre-create this RG."
   type        = string
-  default     = "VSEDHRRGAPP001ENV001"
-  nullable    = false
+  default     = null
 
   validation {
-    condition     = can(regex("^[A-Za-z0-9_().-]{1,90}$", var.infrastructure_resource_group_name)) && !endswith(var.infrastructure_resource_group_name, ".")
-    error_message = "Use a 1-90 character Resource Group name with letters, numbers, underscores, parentheses, hyphens or periods, without a trailing period."
+    condition = var.infrastructure_resource_group_name == null ? true : (
+      can(regex("^[A-Za-z0-9_().-]{1,90}$", var.infrastructure_resource_group_name)) &&
+      !endswith(var.infrastructure_resource_group_name, ".")
+    )
+    error_message = "Use null or a 1-90 character Resource Group name with letters, numbers, underscores, parentheses, hyphens or periods, without a trailing period."
   }
 }
 
@@ -79,13 +103,24 @@ variable "db_subnet_address_prefixes" {
 }
 
 variable "postgresql_server_name" {
-  description = "Globally unique PostgreSQL Flexible Server name."
+  description = "Optional globally unique PostgreSQL server name override; null derives lowercase VSEDHRPSQL<name_component>001."
   type        = string
-  default     = "vsedhr-pg-ctt-001"
+  default     = null
 
   validation {
-    condition     = can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.postgresql_server_name))
-    error_message = "postgresql_server_name must be 3-63 lowercase letters, numbers, or hyphens and start/end with a letter or number."
+    condition     = var.postgresql_server_name == null ? true : can(regex("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$", var.postgresql_server_name))
+    error_message = "postgresql_server_name must be null or 3-63 lowercase letters, numbers, or hyphens and start/end with a letter or number."
+  }
+}
+
+variable "postgresql_private_dns_zone_name" {
+  description = "Optional Private DNS zone override for PostgreSQL; null derives vsedhr<name_component>.private.postgres.database.azure.com. Keep unchanged on existing deployments to avoid replacing PostgreSQL."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.postgresql_private_dns_zone_name == null ? true : endswith(var.postgresql_private_dns_zone_name, ".private.postgres.database.azure.com")
+    error_message = "postgresql_private_dns_zone_name must be null or end with .private.postgres.database.azure.com."
   }
 }
 
@@ -152,17 +187,6 @@ variable "postgresql_geo_redundant_backup_enabled" {
   default     = false
 }
 
-variable "postgresql_password_length" {
-  description = "Length of the generated PostgreSQL administrator password."
-  type        = number
-  default     = 32
-
-  validation {
-    condition     = var.postgresql_password_length >= 32
-    error_message = "postgresql_password_length must be at least 32."
-  }
-}
-
 variable "backup_retention_days" {
   description = "Minimum supported PostgreSQL backup retention."
   type        = number
@@ -206,74 +230,6 @@ variable "container_memory" {
   description = "Memory allocation matching 0.25 vCPU."
   type        = string
   default     = "0.5Gi"
-}
-
-variable "container_app_initial_image" {
-  description = "Bootstrap image used before the first application image is pushed and deployed."
-  type        = string
-  default     = "mcr.microsoft.com/k8se/quickstart:latest"
-}
-
-variable "container_app_workload_profile_type" {
-  description = "Azure Container Apps workload profile type. This stack currently supports Consumption only."
-  type        = string
-  default     = "Consumption"
-
-  validation {
-    condition     = var.container_app_workload_profile_type == "Consumption"
-    error_message = "This cost-optimized stack currently supports only the Consumption workload profile."
-  }
-}
-
-variable "container_app_environment_internal_load_balancer_enabled" {
-  description = "Use an internal-only Container Apps environment load balancer."
-  type        = bool
-  default     = false
-}
-
-variable "container_app_ingress" {
-  description = "Initial Container App ingress configuration. The deploy target later enables external ingress and changes the target port."
-  type = object({
-    external_enabled           = bool
-    allow_insecure_connections = bool
-    target_port                = number
-    transport                  = string
-    traffic_weight = object({
-      percentage      = number
-      latest_revision = bool
-      revision_suffix = string
-    })
-  })
-  default = {
-    external_enabled           = false
-    allow_insecure_connections = false
-    target_port                = 80
-    transport                  = "auto"
-    traffic_weight = {
-      percentage      = 100
-      latest_revision = true
-      revision_suffix = ""
-    }
-  }
-
-  validation {
-    condition = (
-      var.container_app_ingress.target_port >= 1 &&
-      var.container_app_ingress.target_port <= 65535 &&
-      contains(["auto", "http", "http2", "tcp"], var.container_app_ingress.transport) &&
-      var.container_app_ingress.traffic_weight.percentage == 100 &&
-      (var.container_app_ingress.traffic_weight.latest_revision
-        ? var.container_app_ingress.traffic_weight.revision_suffix == ""
-      : var.container_app_ingress.traffic_weight.revision_suffix != "")
-    )
-    error_message = "Ingress requires a valid port/transport, one 100% traffic weight, and a matching revision suffix."
-  }
-}
-
-variable "container_app_zone_redundancy_enabled" {
-  description = "Enable zone redundancy for the Container Apps environment."
-  type        = bool
-  default     = false
 }
 
 variable "container_app_min_replicas" {
@@ -320,27 +276,10 @@ variable "container_app_http_concurrent_requests" {
   }
 }
 
-variable "container_app_revision_mode" {
-  description = "Revision mode for the Container App. Single is the safer default for startup migrations."
-  type        = string
-  default     = "Single"
-
-  validation {
-    condition     = contains(["Single", "Multiple"], var.container_app_revision_mode)
-    error_message = "container_app_revision_mode must be Single or Multiple."
-  }
-}
-
 variable "app_admin_username" {
   description = "Username for the Collaboration application's admin account."
   type        = string
   default     = "admin"
-}
-
-variable "app_cookie_secure" {
-  description = "Require Secure cookies when the app is behind HTTPS ingress."
-  type        = bool
-  default     = true
 }
 
 variable "app_rate_limit_max_attempts" {
@@ -355,22 +294,10 @@ variable "app_rate_limit_window_seconds" {
   default     = 60
 }
 
-variable "app_static_directory" {
-  description = "Path to the bundled frontend assets inside the application container."
-  type        = string
-  default     = "/app/static"
-}
-
 variable "budget_amount" {
   description = "Combined budget for the app/DB and managed infrastructure Resource Groups in the subscription billing currency. Notifications only; no spending cap."
   type        = number
   default     = 60
-}
-
-variable "budget_additional_resource_group_names" {
-  description = "Optional additional Resource Groups included in the combined app budget, for example a previous managed RG after an environment rename."
-  type        = list(string)
-  default     = []
 }
 
 variable "budget_time_grain" {

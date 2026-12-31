@@ -1,50 +1,64 @@
 locals {
-  name_component = "APP"
+  # Derived resource names and fixed platform/app constants belong here;
+  # deployment inputs and optional overrides belong in variables.tf.
+  name_prefix    = upper(replace(var.name_prefix, "-", ""))
+  name_component = upper(replace(var.name_component, "-", ""))
 
-  resource_group_name = coalesce(var.resource_group_name, "VSEDHRRG${local.name_component}001")
-  vnet_name           = "VSEDHRVNET${local.name_component}001"
-  aca_subnet_name     = "VSEDHRSNET${local.name_component}ACA001"
-  db_subnet_name      = "VSEDHRSNET${local.name_component}DB001"
-  environment_name    = "vsedhr-ctt-env-001"
-  app_name            = "vsedhr-ctt-collaboration-001"
-  identity_name       = "VSEDHRID${local.name_component}ACR001"
+  resource_group_name = coalesce(var.resource_group_name, "${local.name_prefix}RG${local.name_component}001")
+  vnet_name           = "${local.name_prefix}VNET${local.name_component}001"
+  db_subnet_name      = "${local.name_prefix}SNET${local.name_component}DB001"
+  identity_name       = "${local.name_prefix}ID${local.name_component}ACR001"
   database_server_name = coalesce(
     var.postgresql_server_name,
-    "vsedhr-pg-ctt-001"
+    lower("${local.name_prefix}PSQL${local.name_component}001")
   )
-  private_dns_zone_name      = "vsedhrctt.private.postgres.database.azure.com"
-  private_dns_zone_link_name = "VSEDHRPDNSLNK${local.name_component}001"
-  budget_name                = "VSEDHRBUD${local.name_component}001"
-  database_name              = var.database_name
-  database_lock_name         = "VSEDHRLCK${local.name_component}DB001"
+  private_dns_zone_name = coalesce(
+    var.postgresql_private_dns_zone_name,
+    "${local.name_prefix}${lower(local.name_component)}.private.postgres.database.azure.com"
+  )
+  private_dns_zone_link_name = "${local.name_prefix}PDNSLNK${local.name_component}001"
+  budget_name                = "${local.name_prefix}BUD${local.name_component}001"
+  database_lock_name         = "${local.name_prefix}LCK${local.name_component}DB001"
 
-  aca_subnet_delegation_name         = "container-apps"
-  aca_subnet_service_delegation_name = "Microsoft.App/environments"
-  db_subnet_delegation_name          = "postgresql-flexible-server"
-  db_subnet_service_delegation_name  = "Microsoft.DBforPostgreSQL/flexibleServers"
-  http_scale_rule_name               = "http"
-  container_name                     = "ctt-collaboration"
-  database_url_secret_name           = "database-url"
-  app_secret_key_secret_name         = "app-secret-key"
-  admin_password_hash_secret_name    = "admin-password-hash"
+  aca_subnet_name  = "${local.name_prefix}SNET${local.name_component}ACA001"
+  environment_name = lower("${local.name_prefix}CAE${local.name_component}001")
+  app_name         = lower("${local.name_prefix}CA${local.name_component}001")
+  infrastructure_resource_group_name = coalesce(
+    var.infrastructure_resource_group_name,
+    "${local.resource_group_name}ENV001"
+  )
 
-  workload_profile_name = var.container_app_workload_profile_type
-
-  postgresql_subnet_service_endpoints = ["Microsoft.Storage"]
+  # Fixed Azure networking and delegation constants
+  aca_subnet_delegation_name          = "container-apps"
+  aca_subnet_service_delegation_name  = "Microsoft.App/environments"
   aca_subnet_delegation_actions       = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+  db_subnet_delegation_name           = "postgresql-flexible-server"
+  db_subnet_service_delegation_name   = "Microsoft.DBforPostgreSQL/flexibleServers"
   db_subnet_delegation_actions        = ["Microsoft.Network/virtualNetworks/subnets/join/action"]
+  postgresql_subnet_service_endpoints = ["Microsoft.Storage"]
 
-
-  application_environment_names = {
-    database_url            = "DATABASE_URL"
-    secret_key              = "SECRET_KEY"
-    admin_username          = "ADMIN_USERNAME"
-    admin_password_hash     = "ADMIN_PASSWORD_HASH"
-    cookie_secure           = "COOKIE_SECURE"
-    rate_limit_max_attempts = "RATE_LIMIT_MAX_ATTEMPTS"
-    rate_limit_window       = "RATE_LIMIT_WINDOW_SECONDS"
-    static_directory        = "STATIC_DIR"
+  # Fixed architecture and bootstrap constants
+  postgresql_password_length                 = 32
+  workload_profile_type                      = "Consumption"
+  environment_internal_load_balancer_enabled = false
+  environment_zone_redundancy_enabled        = false
+  app_revision_mode                          = "Single"
+  app_initial_image                          = "mcr.microsoft.com/k8se/quickstart:latest"
+  app_initial_ingress = {
+    external_enabled           = false
+    allow_insecure_connections = false
+    target_port                = 80
+    transport                  = "auto"
   }
 
-  database_url = "postgresql+asyncpg://${var.postgresql_administrator_login}:${urlencode(random_password.database.result)}@${azurerm_postgresql_flexible_server.this.fqdn}:5432/${local.database_name}?ssl=require"
+  # Internal Container Apps identifiers and fixed app settings
+  http_scale_rule_name            = "http"
+  container_name                  = "ctt-collaboration"
+  database_url_secret_name        = "database-url"
+  app_secret_key_secret_name      = "app-secret-key"
+  admin_password_hash_secret_name = "admin-password-hash"
+  app_cookie_secure               = true
+  app_static_directory            = "/app/static"
+
+  database_url = "postgresql+asyncpg://${var.postgresql_administrator_login}:${urlencode(random_password.database.result)}@${azurerm_postgresql_flexible_server.this.fqdn}:5432/${var.database_name}?ssl=require"
 }

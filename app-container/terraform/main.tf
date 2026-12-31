@@ -73,7 +73,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "database" {
 }
 
 resource "random_password" "database" {
-  length      = var.postgresql_password_length
+  length      = local.postgresql_password_length
   lower       = true
   upper       = true
   numeric     = true
@@ -109,7 +109,7 @@ resource "azurerm_postgresql_flexible_server" "this" {
 }
 
 resource "azurerm_postgresql_flexible_server_database" "this" {
-  name      = local.database_name
+  name      = var.database_name
   server_id = azurerm_postgresql_flexible_server.this.id
   charset   = "UTF8"
   collation = "en_US.utf8"
@@ -141,14 +141,14 @@ resource "azurerm_container_app_environment" "this" {
   name                               = local.environment_name
   location                           = azurerm_resource_group.this.location
   resource_group_name                = azurerm_resource_group.this.name
-  infrastructure_resource_group_name = var.infrastructure_resource_group_name
+  infrastructure_resource_group_name = local.infrastructure_resource_group_name
   infrastructure_subnet_id           = azurerm_subnet.aca.id
-  internal_load_balancer_enabled     = var.container_app_environment_internal_load_balancer_enabled
-  zone_redundancy_enabled            = var.container_app_zone_redundancy_enabled
+  internal_load_balancer_enabled     = local.environment_internal_load_balancer_enabled
+  zone_redundancy_enabled            = local.environment_zone_redundancy_enabled
 
   workload_profile {
-    name                  = local.workload_profile_name
-    workload_profile_type = var.container_app_workload_profile_type
+    name                  = local.workload_profile_type
+    workload_profile_type = local.workload_profile_type
   }
 
   tags = merge(local.common_tags, { "Component" = "Compute" })
@@ -158,8 +158,8 @@ resource "azurerm_container_app" "this" {
   name                         = local.app_name
   resource_group_name          = azurerm_resource_group.this.name
   container_app_environment_id = azurerm_container_app_environment.this.id
-  revision_mode                = var.container_app_revision_mode
-  workload_profile_name        = local.workload_profile_name
+  revision_mode                = local.app_revision_mode
+  workload_profile_name        = local.workload_profile_type
   tags                         = merge(local.common_tags, { "Component" = "Application" })
 
   identity {
@@ -199,62 +199,61 @@ resource "azurerm_container_app" "this" {
 
     container {
       name   = local.container_name
-      image  = var.container_app_initial_image
+      image  = local.app_initial_image
       cpu    = var.container_cpu
       memory = var.container_memory
 
       env {
-        name        = local.application_environment_names.database_url
+        name        = "DATABASE_URL"
         secret_name = local.database_url_secret_name
       }
 
       env {
-        name        = local.application_environment_names.secret_key
+        name        = "SECRET_KEY"
         secret_name = local.app_secret_key_secret_name
       }
 
       env {
-        name        = local.application_environment_names.admin_password_hash
+        name        = "ADMIN_PASSWORD_HASH"
         secret_name = local.admin_password_hash_secret_name
       }
 
       env {
-        name  = local.application_environment_names.admin_username
+        name  = "ADMIN_USERNAME"
         value = var.app_admin_username
       }
 
       env {
-        name  = local.application_environment_names.cookie_secure
-        value = tostring(var.app_cookie_secure)
+        name  = "COOKIE_SECURE"
+        value = tostring(local.app_cookie_secure)
       }
 
       env {
-        name  = local.application_environment_names.rate_limit_max_attempts
+        name  = "RATE_LIMIT_MAX_ATTEMPTS"
         value = tostring(var.app_rate_limit_max_attempts)
       }
 
       env {
-        name  = local.application_environment_names.rate_limit_window
+        name  = "RATE_LIMIT_WINDOW_SECONDS"
         value = tostring(var.app_rate_limit_window_seconds)
       }
 
       env {
-        name  = local.application_environment_names.static_directory
-        value = var.app_static_directory
+        name  = "STATIC_DIR"
+        value = local.app_static_directory
       }
     }
   }
 
   ingress {
-    external_enabled           = var.container_app_ingress.external_enabled
-    allow_insecure_connections = var.container_app_ingress.allow_insecure_connections
-    target_port                = var.container_app_ingress.target_port
-    transport                  = var.container_app_ingress.transport
+    external_enabled           = local.app_initial_ingress.external_enabled
+    allow_insecure_connections = local.app_initial_ingress.allow_insecure_connections
+    target_port                = local.app_initial_ingress.target_port
+    transport                  = local.app_initial_ingress.transport
 
     traffic_weight {
-      percentage      = var.container_app_ingress.traffic_weight.percentage
-      latest_revision = var.container_app_ingress.traffic_weight.latest_revision
-      revision_suffix = var.container_app_ingress.traffic_weight.revision_suffix != "" ? var.container_app_ingress.traffic_weight.revision_suffix : null
+      percentage      = 100
+      latest_revision = true
     }
   }
 
@@ -274,7 +273,7 @@ resource "azurerm_container_app" "this" {
 }
 
 data "azurerm_resources" "infrastructure" {
-  name = var.infrastructure_resource_group_name
+  name = local.infrastructure_resource_group_name
   type = "Microsoft.Resources/resourceGroups"
 }
 
